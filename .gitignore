@@ -1,0 +1,14 @@
+.gradle/
+build/
+app/build/
+local.properties
+app/daily-islam.p12
+*.apk
+# Generated in CI from icon/telespace-logo.png.b64 — never push the PNGs
+icon/telespace-logo.png
+app/src/main/res/mipmap-*/ic_launcher.png
+app/src/main/res/mipmap-*/ic_launcher_round.png
+app/src/main/res/mipmap-*/ic_launcher_foreground.png
+telegram-api.properties
+*.properties
+!gradle.properties
