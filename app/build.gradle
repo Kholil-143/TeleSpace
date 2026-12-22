@@ -15,8 +15,8 @@ android {
         applicationId 'com.kholil.telespace'
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
         buildConfigField 'int', 'TELEGRAM_API_ID', tgApiId
         buildConfigField 'String', 'TELEGRAM_API_HASH', '"' + tgApiHash + '"'
     }
