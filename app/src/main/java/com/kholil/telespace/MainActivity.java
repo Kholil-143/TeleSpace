@@ -12,6 +12,8 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -86,7 +88,7 @@ import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * TeleSpace v1.1 — Telegram cloud storage.
+ * TeleSpace v1.2 — Telegram cloud storage.
  * Login is exactly like Telegram: country code + phone number, then the
  * Telegram login code, then the two-step verification password if set.
  * Files live in the user's own Saved Messages.
@@ -111,7 +113,7 @@ public class MainActivity extends Activity {
     private boolean homeShown = false;
     private boolean loadingFiles = false;
     private long oldestMessageId = 0;
-    private String activeFilter = "সব";
+    private String activeFilter = "All";
     private String searchQuery = "";
 
     private final List<DriveItem> allItems = new ArrayList<>();
@@ -134,7 +136,7 @@ public class MainActivity extends Activity {
         long messageId;
         int date;
         String name;
-        String kind;      // ছবি / ভিডিও / অডিও / ডকুমেন্ট / ফাইল / নোট
+        String kind;      // Photos / Videos / Audio / Documents / Files / Notes
         String mime;
         long size;
         int fileId;
@@ -157,7 +159,7 @@ public class MainActivity extends Activity {
             getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         }
         collectShareIntent(getIntent());
-        showSplash("TeleSpace চালু হচ্ছে…");
+        showSplash("Starting TeleSpace…");
         Client.setLogMessageHandler(1, (verbosity, message) -> { });
         client = Client.create(this::onUpdate, null, null);
     }
@@ -182,7 +184,7 @@ public class MainActivity extends Activity {
         } else if (object instanceof TdApi.UpdateMessageSendSucceeded) {
             TdApi.Message m = ((TdApi.UpdateMessageSendSucceeded) object).message;
             if (homeShown && m.chatId == savedChatId) {
-                runOnUiThread(() -> { replaceItem(((TdApi.UpdateMessageSendSucceeded) object).oldMessageId, toItem(m)); updateCloudStats(); if (backAction == null) showTab(currentTab); toast("ফাইল আপলোড হয়েছে ✓"); });
+                runOnUiThread(() -> { replaceItem(((TdApi.UpdateMessageSendSucceeded) object).oldMessageId, toItem(m)); updateCloudStats(); if (backAction == null) showTab(currentTab); toast("File uploaded ✓"); });
             }
         } else if (object instanceof TdApi.UpdateFile) {
             TdApi.File f = ((TdApi.UpdateFile) object).file;
@@ -191,18 +193,18 @@ public class MainActivity extends Activity {
             }
         } else if (object instanceof TdApi.UpdateMessageSendFailed) {
             TdApi.UpdateMessageSendFailed f = (TdApi.UpdateMessageSendFailed) object;
-            runOnUiThread(() -> toast("আপলোড ব্যর্থ: " + (f.error != null ? f.error.message : "অজানা সমস্যা")));
+            runOnUiThread(() -> toast("Upload failed: " + (f.error != null ? f.error.message : "Unknown error")));
         }
     }
 
     private void send(TdApi.Function<?> fn, Client.ResultHandler handler) {
-        client.send(fn, handler, e -> runOnUiThread(() -> toast("সমস্যা: " + e.getMessage())));
+        client.send(fn, handler, e -> runOnUiThread(() -> toast("Error: " + e.getMessage())));
     }
 
     private boolean isError(TdApi.Object o) { return o instanceof TdApi.Error; }
 
     private String errText(TdApi.Object o) {
-        return o instanceof TdApi.Error ? ((TdApi.Error) o).message : "অজানা সমস্যা";
+        return o instanceof TdApi.Error ? ((TdApi.Error) o).message : "Unknown error";
     }
 
     // ------------------------------------------------------------------ auth
@@ -226,7 +228,7 @@ public class MainActivity extends Activity {
             p.systemLanguageCode = "bn";
             p.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
             p.systemVersion = "Android " + Build.VERSION.RELEASE;
-            p.applicationVersion = "1.1";
+            p.applicationVersion = "1.2";
             send(p, o -> { if (isError(o)) runOnUiThread(() -> showFatal(errText(o))); });
         } else if (authState instanceof TdApi.AuthorizationStateWaitPhoneNumber) {
             homeShown = false;
@@ -244,12 +246,12 @@ public class MainActivity extends Activity {
         } else if (authState instanceof TdApi.AuthorizationStateWaitEmailCode) {
             showEmailScreen(true);
         } else if (authState instanceof TdApi.AuthorizationStateWaitOtherDeviceConfirmation) {
-            showSplash("অন্য ডিভাইস থেকে লগইন নিশ্চিত করুন…");
+            showSplash("Confirm login from another device…");
         } else if (authState instanceof TdApi.AuthorizationStateReady) {
             loadMeAndHome();
         } else if (authState instanceof TdApi.AuthorizationStateLoggingOut
                 || authState instanceof TdApi.AuthorizationStateClosing) {
-            showSplash("লগআউট হচ্ছে…");
+            showSplash("Logging out…");
         } else if (authState instanceof TdApi.AuthorizationStateClosed) {
             // Fresh client so the user can log in again with any number.
             client = Client.create(this::onUpdate, null, null);
@@ -292,6 +294,501 @@ public class MainActivity extends Activity {
         return g;
     }
 
+
+    /** Professional touch feedback: soft ripple over any tappable surface. */
+    private void pressable(View v) {
+        int ripple = darkTheme ? Color.parseColor("#3A6E96") : Color.parseColor("#BFE6FB");
+        v.setForeground(new RippleDrawable(ColorStateList.valueOf(ripple), null,
+                round(Color.WHITE, 16)));
+        v.setClickable(true);
+    }
+
+    private int chipColor() {
+        return Color.parseColor(darkTheme ? "#1D3A52" : "#E8F5FE");
+    }
+
+    /** Rounded icon chip with a clean drawn glyph (same style everywhere). */
+    private FrameLayout iconChip(String icon, int sizeDp) {
+        return iconChip(icon, sizeDp, chipColor(), BLUE);
+    }
+
+    private FrameLayout iconChip(String icon, int sizeDp, int bg, int fg) {
+        FrameLayout chip = new FrameLayout(this);
+        int bg2 = bg == chipColor()
+                ? Color.parseColor(darkTheme ? "#16324A" : "#D8F0FE") : bg;
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{bg, bg2});
+        g.setCornerRadius(dp(Math.max(10, sizeDp / 3)));
+        chip.setBackground(g);
+        chip.setElevation(dp(1));
+        chip.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+        String kind = glyphKind(icon);
+        if (kind != null) {
+            GlyphView gv = new GlyphView(this, kind, fg);
+            int inner = (int) (sizeDp * 0.62f);
+            chip.addView(gv, new FrameLayout.LayoutParams(dp(inner), dp(inner),
+                    Gravity.CENTER));
+        } else {
+            TextView tv = text(icon, Math.max(14, sizeDp / 2), fg, false);
+            tv.setGravity(Gravity.CENTER);
+            chip.addView(tv, new FrameLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        }
+        return chip;
+    }
+
+    /** Map the emoji used in menus to a drawn glyph kind (null = keep emoji). */
+    private String glyphKind(String icon) {
+        if (icon == null) return null;
+        switch (icon.trim()) {
+            case "🔒": case "🔐": return "lock";
+            case "✨": return "sparkles";
+            case "📌": return "pin";
+            case "♻️": return "recycle";
+            case "🔁": case "🔄": return "repeat";
+            case "👤": return "user";
+            case "👥": return "people";
+            case "✉️": return "mail";
+            case "🖼️": return "image";
+            case "🎵": return "music";
+            case "🎬": return "video";
+            case "📝": return "note";
+            case "📄": return "doc";
+            case "📕": return "pdf";
+            case "🗜️": return "zip";
+            case "⭐": return "star";
+            case "📲": return "backup";
+            case "📱": return "phone";
+            case "📊": case "📈": return "chart";
+            case "🛡️": return "shield";
+            case "🔗": return "link";
+            case "📁": case "📂": case "🗂️": return "folder";
+            case "🧹": return "clean";
+            case "📜": case "🕘": return "history";
+            case "☁️": return "cloud";
+            case "🚪": return "logout";
+            case "📋": return "clipboard";
+            case "✈️": return "plane";
+            case "🗑️": return "trash";
+            case "📶": return "wifi";
+            case "🔌": return "plug";
+            case "🐘": return "expand";
+            case "👯": return "copy";
+            case "⬇️": return "download";
+            case "⬆️": return "upload";
+            case "🙈": case "👁️": return "eye";
+            case "🚫": return "ban";
+            case "💽": case "💾": return "disk";
+            case "🎨": return "palette";
+            case "🏷️": return "tag";
+            case "❓": return "help";
+            case "⚙️": return "gear";
+            case "🔍": return "search";
+            case "📚": return "library";
+            case "👑": return "crown";
+            case "🛠️": return "tools";
+            case "ℹ️": return "info";
+            default: return null;
+        }
+    }
+
+    /** Clean line icons drawn on a 24-unit grid — one style for every section. */
+    static final class GlyphView extends View {
+        private final String kind;
+        private final int color;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        GlyphView(android.content.Context ctx, String kind, int color) {
+            super(ctx);
+            this.kind = kind;
+            this.color = color;
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float u = Math.min(getWidth(), getHeight()) / 24f;
+            float ox = (getWidth() - 24 * u) / 2f, oy = (getHeight() - 24 * u) / 2f;
+            canvas.translate(ox, oy);
+            paint.setColor(color);
+            paint.setStrokeWidth(1.8f * u);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStyle(Paint.Style.STROKE);
+            android.graphics.Path p = new android.graphics.Path();
+            switch (kind) {
+                case "lock":
+                    canvas.drawRoundRect(new RectF(5*u,10*u,19*u,21*u), 2*u, 2*u, paint);
+                    p.moveTo(8*u,10*u); p.lineTo(8*u,7.5f*u);
+                    p.cubicTo(8*u,4.8f*u,16*u,4.8f*u,16*u,7.5f*u); p.lineTo(16*u,10*u);
+                    canvas.drawPath(p, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(12*u,15.5f*u,1.7f*u,paint);
+                    break;
+                case "sparkles":
+                    p.moveTo(11*u,3*u); p.cubicTo(11.8f*u,7*u,13*u,8.2f*u,17*u,9*u);
+                    p.cubicTo(13*u,9.8f*u,11.8f*u,11*u,11*u,15*u);
+                    p.cubicTo(10.2f*u,11*u,9*u,9.8f*u,5*u,9*u);
+                    p.cubicTo(9*u,8.2f*u,10.2f*u,7*u,11*u,3*u); p.close();
+                    canvas.drawPath(p, paint);
+                    p.reset(); p.moveTo(18.5f*u,14*u); p.lineTo(18.5f*u,20*u);
+                    p.moveTo(15.5f*u,17*u); p.lineTo(21.5f*u,17*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "pin":
+                    p.moveTo(14*u,3*u); p.lineTo(21*u,10*u); p.lineTo(16.5f*u,11*u);
+                    p.lineTo(13*u,14.5f*u); p.lineTo(13.5f*u,19*u); p.lineTo(11*u,16.5f*u);
+                    p.lineTo(5*u,21*u); p.lineTo(9.5f*u,13*u); p.lineTo(7*u,10.5f*u);
+                    p.lineTo(11.5f*u,11*u); p.close();
+                    canvas.drawPath(p, paint);
+                    break;
+                case "recycle":
+                    p.moveTo(12*u,4*u); p.lineTo(19*u,9*u); p.lineTo(15.5f*u,9*u);
+                    canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(19.5f*u,13*u); p.cubicTo(19*u,18*u,15.5f*u,21*u,11*u,20.5f*u);
+                    p.moveTo(5*u,15*u); p.lineTo(4.5f*u,11*u); p.lineTo(8*u,13*u);
+                    canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(4.5f*u,11*u); p.cubicTo(5.5f*u,6.5f*u,9*u,4.5f*u,12*u,4.5f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "repeat":
+                    p.moveTo(17*u,4*u); p.lineTo(21*u,8*u); p.lineTo(17*u,12*u);
+                    p.moveTo(21*u,8*u); p.lineTo(8*u,8*u);
+                    p.cubicTo(4.5f*u,8*u,3*u,10.5f*u,3*u,13*u);
+                    canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(7*u,20*u); p.lineTo(3*u,16*u); p.lineTo(7*u,12*u);
+                    p.moveTo(3*u,16*u); p.lineTo(16*u,16*u);
+                    p.cubicTo(19.5f*u,16*u,21*u,13.5f*u,21*u,11*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "user":
+                    canvas.drawCircle(12*u,8*u,4*u,paint);
+                    p.moveTo(4.5f*u,21*u); p.cubicTo(5.5f*u,16.5f*u,18.5f*u,16.5f*u,19.5f*u,21*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "people":
+                    canvas.drawCircle(9*u,8.5f*u,3.5f*u,paint);
+                    p.moveTo(2.5f*u,20.5f*u); p.cubicTo(3.5f*u,16*u,14.5f*u,16*u,15.5f*u,20.5f*u);
+                    canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(16*u,5.5f*u); p.cubicTo(19*u,6*u,20*u,9.5f*u,18*u,11.5f*u);
+                    p.moveTo(17.5f*u,16.5f*u); p.cubicTo(20*u,17.5f*u,21.3f*u,19*u,21.5f*u,20.5f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "mail":
+                    canvas.drawRoundRect(new RectF(3*u,5.5f*u,21*u,18.5f*u), 2*u, 2*u, paint);
+                    p.moveTo(4*u,7*u); p.lineTo(12*u,13*u); p.lineTo(20*u,7*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "image":
+                    canvas.drawRoundRect(new RectF(3*u,4*u,21*u,20*u), 2.5f*u, 2.5f*u, paint);
+                    canvas.drawCircle(8.5f*u,9.5f*u,1.8f*u,paint);
+                    p.moveTo(3.5f*u,18*u); p.lineTo(9*u,12.5f*u); p.lineTo(13*u,16*u);
+                    p.lineTo(16*u,13.5f*u); p.lineTo(20.5f*u,18*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "music":
+                    p.moveTo(9*u,18.5f*u); p.lineTo(9*u,5*u); p.lineTo(20*u,3*u);
+                    p.lineTo(20*u,16.5f*u);
+                    canvas.drawPath(p, paint);
+                    canvas.drawCircle(6.2f*u,18.5f*u,2.8f*u,paint);
+                    canvas.drawCircle(17.2f*u,16.5f*u,2.8f*u,paint);
+                    break;
+                case "video":
+                    canvas.drawRoundRect(new RectF(2.5f*u,6*u,15.5f*u,18*u), 2.5f*u, 2.5f*u, paint);
+                    p.moveTo(15.5f*u,10.5f*u); p.lineTo(21.5f*u,7*u); p.lineTo(21.5f*u,17*u);
+                    p.lineTo(15.5f*u,13.5f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "note": case "doc": case "pdf":
+                    p.moveTo(6*u,3*u); p.lineTo(15*u,3*u); p.lineTo(19*u,7*u);
+                    p.lineTo(19*u,21*u); p.lineTo(6*u,21*u); p.close();
+                    canvas.drawPath(p, paint);
+                    p.reset(); p.moveTo(15*u,3*u); p.lineTo(15*u,7*u); p.lineTo(19*u,7*u);
+                    canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(9*u,12*u); p.lineTo(16*u,12*u);
+                    p.moveTo(9*u,15.5f*u); p.lineTo(16*u,15.5f*u);
+                    if (!"pdf".equals(kind)) { p.moveTo(9*u,19*u); p.lineTo(13.5f*u,19*u); }
+                    canvas.drawPath(p, paint);
+                    break;
+                case "zip":
+                    canvas.drawRoundRect(new RectF(6*u,3*u,18*u,21*u), 2*u, 2*u, paint);
+                    p.moveTo(12*u,3*u); p.lineTo(12*u,8*u);
+                    canvas.drawPath(p, paint);
+                    canvas.drawRoundRect(new RectF(10*u,8*u,14*u,12.5f*u), 1*u, 1*u, paint);
+                    break;
+                case "star":
+                    for (int i = 0; i < 10; i++) {
+                        double a = -Math.PI / 2 + i * Math.PI / 5;
+                        float r = (i % 2 == 0 ? 9f : 4f) * u;
+                        float x = 12*u + (float) (r * Math.cos(a));
+                        float y = 12*u + (float) (r * Math.sin(a));
+                        if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
+                    }
+                    p.close(); canvas.drawPath(p, paint);
+                    break;
+                case "backup": case "phone":
+                    canvas.drawRoundRect(new RectF(7*u,2.5f*u,17*u,21.5f*u), 2.5f*u, 2.5f*u, paint);
+                    p.moveTo(10.5f*u,18.8f*u); p.lineTo(13.5f*u,18.8f*u);
+                    canvas.drawPath(p, paint);
+                    if ("backup".equals(kind)) {
+                        p.reset(); p.moveTo(12*u,14.5f*u); p.lineTo(12*u,7*u);
+                        p.moveTo(8.8f*u,10*u); p.lineTo(12*u,6.8f*u); p.lineTo(15.2f*u,10*u);
+                        canvas.drawPath(p, paint);
+                    }
+                    break;
+                case "chart":
+                    p.moveTo(4*u,4*u); p.lineTo(4*u,20*u); p.lineTo(21*u,20*u);
+                    canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(8*u,16*u); p.lineTo(8*u,11*u);
+                    p.moveTo(12.5f*u,16*u); p.lineTo(12.5f*u,7.5f*u);
+                    p.moveTo(17*u,16*u); p.lineTo(17*u,13*u);
+                    paint.setStrokeWidth(2.6f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "shield":
+                    p.moveTo(12*u,3*u); p.lineTo(19*u,5.5f*u); p.lineTo(19*u,11*u);
+                    p.cubicTo(19*u,16.5f*u,16*u,19.5f*u,12*u,21*u);
+                    p.cubicTo(8*u,19.5f*u,5*u,16.5f*u,5*u,11*u);
+                    p.lineTo(5*u,5.5f*u); p.close();
+                    canvas.drawPath(p, paint);
+                    p.reset(); p.moveTo(8.8f*u,11.8f*u); p.lineTo(11.2f*u,14.2f*u);
+                    p.lineTo(15.5f*u,9.5f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "link":
+                    p.moveTo(10*u,14*u); p.lineTo(14*u,10*u);
+                    canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(11.5f*u,6.5f*u); p.lineTo(13.5f*u,4.5f*u);
+                    p.cubicTo(15.5f*u,2.8f*u,18.8f*u,3.2f*u,20.3f*u,5*u);
+                    p.cubicTo(21.8f*u,6.8f*u,21.5f*u,10*u,19.8f*u,11.8f*u);
+                    p.lineTo(17.8f*u,13.8f*u);
+                    canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(12.5f*u,17.5f*u); p.lineTo(10.5f*u,19.5f*u);
+                    p.cubicTo(8.5f*u,21.2f*u,5.2f*u,20.8f*u,3.7f*u,19*u);
+                    p.cubicTo(2.2f*u,17.2f*u,2.5f*u,14*u,4.2f*u,12.2f*u);
+                    p.lineTo(6.2f*u,10.2f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "folder":
+                    p.moveTo(3*u,7*u); p.lineTo(9*u,7*u); p.lineTo(11*u,9.5f*u);
+                    p.lineTo(21*u,9.5f*u); p.lineTo(21*u,19*u); p.lineTo(3*u,19*u); p.close();
+                    canvas.drawPath(p, paint);
+                    p.reset(); p.moveTo(3*u,12.5f*u); p.lineTo(21*u,12.5f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "clean":
+                    p.moveTo(14*u,3*u); p.lineTo(18*u,7*u); p.lineTo(11*u,14*u);
+                    p.lineTo(7*u,10*u); p.close();
+                    canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(7*u,10*u); p.cubicTo(4*u,14*u,3.5f*u,18*u,4*u,21*u);
+                    p.lineTo(13*u,21*u); p.cubicTo(12.5f*u,17.5f*u,11*u,15.5f*u,11*u,14*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "history":
+                    p.moveTo(4.5f*u,9*u); p.cubicTo(6*u,5*u,18*u,5*u,19.5f*u,10*u);
+                    p.cubicTo(20.5f*u,15*u,17*u,20*u,12*u,20*u);
+                    p.cubicTo(7.5f*u,20*u,4.5f*u,16.5f*u,4.8f*u,12*u);
+                    canvas.drawPath(p, paint);
+                    p.reset(); p.moveTo(4*u,5*u); p.lineTo(4.8f*u,9.5f*u); p.lineTo(9*u,8.5f*u);
+                    p.moveTo(12*u,8*u); p.lineTo(12*u,12.5f*u); p.lineTo(15.5f*u,14.5f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "cloud":
+                    p.moveTo(7*u,18.5f*u);
+                    p.cubicTo(4*u,18.5f*u,2.5f*u,16.5f*u,2.5f*u,14.5f*u);
+                    p.cubicTo(2.5f*u,12.3f*u,4.2f*u,10.8f*u,6.2f*u,10.4f*u);
+                    p.cubicTo(7*u,7.6f*u,9.4f*u,5.5f*u,12.4f*u,5.5f*u);
+                    p.cubicTo(15.6f*u,5.5f*u,18.2f*u,7.8f*u,18.6f*u,10.8f*u);
+                    p.cubicTo(20.2f*u,11.4f*u,21.5f*u,12.8f*u,21.5f*u,14.7f*u);
+                    p.cubicTo(21.5f*u,16.9f*u,19.8f*u,18.5f*u,17.6f*u,18.5f*u);
+                    p.close(); canvas.drawPath(p, paint);
+                    break;
+                case "logout":
+                    p.moveTo(14*u,4*u); p.lineTo(19*u,4*u); p.lineTo(19*u,20*u);
+                    p.lineTo(14*u,20*u);
+                    canvas.drawPath(p, paint);
+                    p.reset(); p.moveTo(3*u,12*u); p.lineTo(15*u,12*u);
+                    p.moveTo(11.5f*u,8*u); p.lineTo(15.5f*u,12*u); p.lineTo(11.5f*u,16*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "clipboard":
+                    canvas.drawRoundRect(new RectF(5.5f*u,4.5f*u,18.5f*u,21*u), 2*u, 2*u, paint);
+                    canvas.drawRoundRect(new RectF(9*u,2.5f*u,15*u,6.5f*u), 1.5f*u, 1.5f*u, paint);
+                    p.moveTo(9*u,12*u); p.lineTo(15*u,12*u);
+                    p.moveTo(9*u,16*u); p.lineTo(13.5f*u,16*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "plane":
+                    p.moveTo(21.5f*u,3*u); p.lineTo(10.5f*u,14*u);
+                    p.moveTo(21.5f*u,3*u); p.lineTo(14.5f*u,21*u); p.lineTo(10.5f*u,14*u);
+                    p.lineTo(3.5f*u,10*u); p.close();
+                    canvas.drawPath(p, paint);
+                    break;
+                case "trash":
+                    p.moveTo(4*u,6.5f*u); p.lineTo(20*u,6.5f*u);
+                    p.moveTo(9*u,6.5f*u); p.lineTo(9.5f*u,3.5f*u); p.lineTo(14.5f*u,3.5f*u);
+                    p.lineTo(15*u,6.5f*u);
+                    p.moveTo(6*u,6.5f*u); p.lineTo(7*u,20*u); p.lineTo(17*u,20*u);
+                    p.lineTo(18*u,6.5f*u);
+                    canvas.drawPath(p, paint);
+                    p.reset(); p.moveTo(10*u,10.5f*u); p.lineTo(10.4f*u,16.5f*u);
+                    p.moveTo(14*u,10.5f*u); p.lineTo(13.6f*u,16.5f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "wifi":
+                    p.moveTo(2.5f*u,9*u); p.cubicTo(8*u,4*u,16*u,4*u,21.5f*u,9*u);
+                    p.moveTo(5.5f*u,12.8f*u); p.cubicTo(9.5f*u,9.3f*u,14.5f*u,9.3f*u,18.5f*u,12.8f*u);
+                    p.moveTo(8.6f*u,16.3f*u); p.cubicTo(10.8f*u,14.6f*u,13.2f*u,14.6f*u,15.4f*u,16.3f*u);
+                    canvas.drawPath(p, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(12*u,19.3f*u,1.6f*u,paint);
+                    break;
+                case "plug":
+                    p.moveTo(8*u,3*u); p.lineTo(8*u,8*u);
+                    p.moveTo(16*u,3*u); p.lineTo(16*u,8*u);
+                    p.moveTo(5.5f*u,8*u); p.lineTo(18.5f*u,8*u);
+                    p.cubicTo(18.5f*u,13*u,15.5f*u,15.5f*u,12*u,15.5f*u);
+                    p.cubicTo(8.5f*u,15.5f*u,5.5f*u,13*u,5.5f*u,8*u);
+                    p.moveTo(12*u,15.5f*u); p.lineTo(12*u,21*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "expand":
+                    p.moveTo(9*u,4*u); p.lineTo(4*u,4*u); p.lineTo(4*u,9*u);
+                    p.moveTo(15*u,4*u); p.lineTo(20*u,4*u); p.lineTo(20*u,9*u);
+                    p.moveTo(9*u,20*u); p.lineTo(4*u,20*u); p.lineTo(4*u,15*u);
+                    p.moveTo(15*u,20*u); p.lineTo(20*u,20*u); p.lineTo(20*u,15*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "copy":
+                    canvas.drawRoundRect(new RectF(8.5f*u,8.5f*u,20.5f*u,20.5f*u), 2*u, 2*u, paint);
+                    p.moveTo(15.5f*u,8.5f*u); p.lineTo(15.5f*u,5.5f*u);
+                    p.cubicTo(15.5f*u,4.2f*u,14.3f*u,3.5f*u,13*u,3.5f*u);
+                    p.lineTo(6*u,3.5f*u); p.cubicTo(4.7f*u,3.5f*u,3.5f*u,4.7f*u,3.5f*u,6*u);
+                    p.lineTo(3.5f*u,13*u); p.cubicTo(3.5f*u,14.3f*u,4.7f*u,15.5f*u,6*u,15.5f*u);
+                    p.lineTo(8.5f*u,15.5f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "download": case "upload":
+                    boolean down = "download".equals(kind);
+                    p.moveTo(12*u, down ? 4*u : 15*u); p.lineTo(12*u, down ? 15*u : 4*u);
+                    if (down) { p.moveTo(6.5f*u,10*u); p.lineTo(12*u,15.5f*u); p.lineTo(17.5f*u,10*u); }
+                    else { p.moveTo(6.5f*u,9*u); p.lineTo(12*u,3.5f*u); p.lineTo(17.5f*u,9*u); }
+                    p.moveTo(4*u,19*u); p.lineTo(4*u,21*u); p.lineTo(20*u,21*u); p.lineTo(20*u,19*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "eye":
+                    p.moveTo(2.5f*u,12*u); p.cubicTo(6*u,5.5f*u,18*u,5.5f*u,21.5f*u,12*u);
+                    p.cubicTo(18*u,18.5f*u,6*u,18.5f*u,2.5f*u,12*u); p.close();
+                    canvas.drawPath(p, paint);
+                    canvas.drawCircle(12*u,12*u,3.2f*u,paint);
+                    break;
+                case "ban":
+                    canvas.drawCircle(12*u,12*u,9*u,paint);
+                    p.moveTo(5.8f*u,5.8f*u); p.lineTo(18.2f*u,18.2f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "disk":
+                    canvas.drawOval(new RectF(4*u,3.5f*u,20*u,9.5f*u), paint);
+                    p.moveTo(4*u,6.5f*u); p.lineTo(4*u,17.5f*u);
+                    p.cubicTo(4*u,20.5f*u,20*u,20.5f*u,20*u,17.5f*u); p.lineTo(20*u,6.5f*u);
+                    p.moveTo(4*u,12*u); p.cubicTo(4*u,15*u,20*u,15*u,20*u,12*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "palette":
+                    p.moveTo(12*u,3*u); p.cubicTo(6.5f*u,3*u,3*u,7.5f*u,3*u,12.5f*u);
+                    p.cubicTo(3*u,17.5f*u,6*u,20.5f*u,9.5f*u,20.5f*u);
+                    p.cubicTo(11.5f*u,20.5f*u,11.8f*u,18.8f*u,11.3f*u,17.3f*u);
+                    p.cubicTo(10.8f*u,15.8f*u,12*u,14.5f*u,14*u,14.5f*u);
+                    p.cubicTo(18*u,14.5f*u,21*u,11.8f*u,21*u,8.8f*u);
+                    p.cubicTo(21*u,5.5f*u,17*u,3*u,12*u,3*u); p.close();
+                    canvas.drawPath(p, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(7.5f*u,9.5f*u,1.5f*u,paint);
+                    canvas.drawCircle(11.5f*u,7.5f*u,1.5f*u,paint);
+                    canvas.drawCircle(16*u,9*u,1.5f*u,paint);
+                    break;
+                case "tag":
+                    p.moveTo(3.5f*u,3.5f*u); p.lineTo(12*u,3.5f*u); p.lineTo(20.5f*u,12*u);
+                    p.lineTo(12*u,20.5f*u); p.lineTo(3.5f*u,12*u); p.close();
+                    canvas.drawPath(p, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(8*u,8*u,1.7f*u,paint);
+                    break;
+                case "help":
+                    canvas.drawCircle(12*u,12*u,9*u,paint);
+                    p.moveTo(9.5f*u,9.3f*u); p.cubicTo(9.8f*u,7*u,14.3f*u,7*u,14.5f*u,9.5f*u);
+                    p.cubicTo(14.6f*u,11.8f*u,12*u,12.3f*u,12*u,14.5f*u);
+                    canvas.drawPath(p, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(12*u,17.3f*u,1.5f*u,paint);
+                    break;
+                case "gear":
+                    canvas.drawCircle(12*u,12*u,3.4f*u,paint);
+                    for (int i = 0; i < 8; i++) {
+                        double a = i * Math.PI / 4;
+                        float x1 = 12*u + (float) (6.2*u * Math.cos(a));
+                        float y1 = 12*u + (float) (6.2*u * Math.sin(a));
+                        float x2 = 12*u + (float) (9*u * Math.cos(a));
+                        float y2 = 12*u + (float) (9*u * Math.sin(a));
+                        canvas.drawLine(x1, y1, x2, y2, paint);
+                    }
+                    canvas.drawCircle(12*u,12*u,6.2f*u,paint);
+                    break;
+                case "search":
+                    canvas.drawCircle(10.5f*u,10.5f*u,6.5f*u,paint);
+                    p.moveTo(15.5f*u,15.5f*u); p.lineTo(21*u,21*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "library":
+                    p.moveTo(5*u,4*u); p.cubicTo(7.5f*u,3*u,10*u,3.5f*u,12*u,5*u);
+                    p.cubicTo(14*u,3.5f*u,16.5f*u,3*u,19*u,4*u);
+                    p.lineTo(19*u,19*u); p.cubicTo(16.5f*u,18*u,14*u,18.5f*u,12*u,20*u);
+                    p.cubicTo(10*u,18.5f*u,7.5f*u,18*u,5*u,19*u); p.close();
+                    p.moveTo(12*u,5*u); p.lineTo(12*u,20*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "crown":
+                    p.moveTo(3.5f*u,18*u); p.lineTo(4.5f*u,8*u); p.lineTo(9*u,12.5f*u);
+                    p.lineTo(12*u,6*u); p.lineTo(15*u,12.5f*u); p.lineTo(19.5f*u,8*u);
+                    p.lineTo(20.5f*u,18*u); p.close();
+                    p.moveTo(4.5f*u,21*u); p.lineTo(19.5f*u,21*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "tools":
+                    p.moveTo(15.5f*u,4.5f*u);
+                    p.cubicTo(13.8f*u,5.2f*u,12.8f*u,7*u,13.2f*u,8.8f*u);
+                    p.lineTo(5.2f*u,16.8f*u);
+                    p.cubicTo(4.2f*u,17.8f*u,4.2f*u,19.3f*u,5.2f*u,20.2f*u);
+                    p.cubicTo(6.1f*u,21.1f*u,7.6f*u,21.1f*u,8.6f*u,20.1f*u);
+                    p.lineTo(16.6f*u,12.1f*u);
+                    p.cubicTo(18.4f*u,12.5f*u,20.2f*u,11.5f*u,20.9f*u,9.8f*u);
+                    p.lineTo(17.4f*u,12.6f*u); p.lineTo(14.6f*u,11.2f*u);
+                    p.lineTo(13.2f*u,8.4f*u); p.close();
+                    canvas.drawPath(p, paint);
+                    break;
+                case "info":
+                    canvas.drawCircle(12*u,12*u,9*u,paint);
+                    p.moveTo(12*u,11*u); p.lineTo(12*u,16.5f*u);
+                    canvas.drawPath(p, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(12*u,7.8f*u,1.5f*u,paint);
+                    break;
+                default:
+                    canvas.drawCircle(12*u,12*u,7*u,paint);
+                    break;
+            }
+        }
+    }
+
     private TextView text(String s, int sp, int color, boolean bold) {
         TextView t = new TextView(this);
         t.setText(s);
@@ -307,7 +804,11 @@ public class MainActivity extends Activity {
         b.setTextSize(16);
         b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(round(BLUE, 16));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{BLUE, Color.parseColor(darkTheme ? "#1D6FA8" : "#54C3F5")});
+        bg.setCornerRadius(dp(16));
+        b.setBackground(bg);
+        pressable(b);
         b.setElevation(dp(3));
         b.setAllCaps(false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -375,7 +876,7 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(22);
         pb.setLayoutParams(lp);
         root.addView(pb);
-        TextView v = text("Version 1.1", 13, MUTED, false);
+        TextView v = text("Version 1.2", 13, MUTED, false);
         v.setGravity(Gravity.CENTER);
         v.setPadding(0, dp(18), 0, 0);
         root.addView(v);
@@ -407,12 +908,12 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, dp(14), 0, dp(4));
         root.addView(title);
-        TextView sub = text("আপনার টেলিগ্রাম নাম্বার দিয়ে লগইন করুন", 15, MUTED, false);
+        TextView sub = text("Log in with your Telegram number", 15, MUTED, false);
         sub.setGravity(Gravity.CENTER);
         root.addView(sub);
 
         if (BuildConfig.TELEGRAM_API_ID == 0 || BuildConfig.TELEGRAM_API_HASH.isEmpty()) {
-            TextView warn = text("লগইন সেটআপ এখনো সম্পূর্ণ হয়নি। অ্যাপের নতুন সংস্করণের জন্য অপেক্ষা করুন।",
+            TextView warn = text("Login setup isn't complete yet. Please wait for a new version of the app.",
                     14, Color.parseColor("#C0392B"), false);
             warn.setGravity(Gravity.CENTER);
             warn.setPadding(0, dp(16), 0, 0);
@@ -437,35 +938,35 @@ public class MainActivity extends Activity {
         countryRow.setOnClickListener(v -> showCountryPicker(countryLabel, codeLabel));
         root.addView(countryRow);
 
-        EditText phone = input("মোবাইল নাম্বার", InputType.TYPE_CLASS_PHONE);
+        EditText phone = input("Mobile number", InputType.TYPE_CLASS_PHONE);
         root.addView(phone);
 
-        Button next = primaryButton("পরবর্তী");
+        Button next = primaryButton("Next");
         next.setOnClickListener(v -> {
             String num = phone.getText().toString().replaceAll("[^0-9]", "");
             if (num.startsWith("0")) num = num.substring(1);
-            if (num.length() < 6) { toast("সঠিক মোবাইল নাম্বার দিন"); return; }
+            if (num.length() < 6) { toast("Enter a valid mobile number"); return; }
             String full = selectedCountryCode + num;
             next.setEnabled(false);
-            next.setText("কোড পাঠানো হচ্ছে…");
+            next.setText("Sending code…");
             TdApi.PhoneNumberAuthenticationSettings settings = new TdApi.PhoneNumberAuthenticationSettings();
             settings.allowFlashCall = false;
             settings.allowMissedCall = false;
             settings.allowSmsRetrieverApi = false;
             send(new TdApi.SetAuthenticationPhoneNumber(full, settings), o -> runOnUiThread(() -> {
                 next.setEnabled(true);
-                next.setText("পরবর্তী");
-                if (isError(o)) toast("লগইন ব্যর্থ: " + errText(o));
+                next.setText("Next");
+                if (isError(o)) toast("Login failed: " + errText(o));
             }));
         });
         root.addView(next);
 
-        TextView note = text("টেলিগ্রাম অ্যাপে একটি লগইন কোড যাবে।\nআপনার ফাইল থাকবে আপনার নিজের টেলিগ্রামেই (Saved Messages)।",
+        TextView note = text("A login code will be sent to your Telegram app.\nYour files stay in your own Telegram (Saved Messages).",
                 13, MUTED, false);
         note.setGravity(Gravity.CENTER);
         note.setPadding(0, dp(18), 0, 0);
         root.addView(note);
-        TextView v = text("TeleSpace  •  Version 1.1", 12, MUTED, false);
+        TextView v = text("TeleSpace  •  Version 1.2", 12, MUTED, false);
         v.setGravity(Gravity.CENTER);
         v.setPadding(0, dp(10), 0, 0);
         root.addView(v);
@@ -474,7 +975,7 @@ public class MainActivity extends Activity {
 
     private void showCountryPicker(TextView countryLabel, TextView codeLabel) {
         EditText search = new EditText(this);
-        search.setHint("দেশ খুঁজুন…");
+        search.setHint("Search country…");
         ListView list = new ListView(this);
         ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1,
                 new ArrayList<>(java.util.Arrays.asList(Countries.LIST)));
@@ -486,9 +987,9 @@ public class MainActivity extends Activity {
         box.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(420)));
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("দেশ নির্বাচন করুন")
+                .setTitle("Select country")
                 .setView(box)
-                .setNegativeButton("বন্ধ করুন", null)
+                .setNegativeButton("Close", null)
                 .create();
         search.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
@@ -512,36 +1013,36 @@ public class MainActivity extends Activity {
     private void showCodeScreen(String phoneNumber) {
         LinearLayout root = page();
         root.addView(logoView(84));
-        TextView title = text("লগইন কোড দিন", 26, DARK, true);
+        TextView title = text("Enter login code", 26, DARK, true);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, dp(14), 0, dp(6));
         root.addView(title);
-        TextView sub = text((phoneNumber == null || phoneNumber.isEmpty() ? "" : phoneNumber + " নাম্বারে ")
-                + "টেলিগ্রামে পাঠানো কোডটি বসান", 15, MUTED, false);
+        TextView sub = text((phoneNumber == null || phoneNumber.isEmpty() ? "" : phoneNumber + " number ")
+                + "Enter the code sent to Telegram", 15, MUTED, false);
         sub.setGravity(Gravity.CENTER);
         root.addView(sub);
-        EditText code = input("কোড", InputType.TYPE_CLASS_NUMBER);
+        EditText code = input("Code", InputType.TYPE_CLASS_NUMBER);
         code.setGravity(Gravity.CENTER);
         code.setTextSize(24);
         root.addView(code);
-        Button next = primaryButton("লগইন করুন");
+        Button next = primaryButton("Log in");
         next.setOnClickListener(v -> {
             String c = code.getText().toString().trim();
-            if (c.isEmpty()) { toast("কোড দিন"); return; }
+            if (c.isEmpty()) { toast("Enter code"); return; }
             next.setEnabled(false);
             send(new TdApi.CheckAuthenticationCode(c), o -> runOnUiThread(() -> {
                 next.setEnabled(true);
-                if (isError(o)) toast("কোড ভুল: " + errText(o));
+                if (isError(o)) toast("Incorrect code: " + errText(o));
             }));
         });
         root.addView(next);
         Button resend = new Button(this);
-        resend.setText("কোড আবার পাঠান");
+        resend.setText("Resend code");
         resend.setTextColor(BLUE);
         resend.setBackgroundColor(Color.TRANSPARENT);
         resend.setAllCaps(false);
         resend.setOnClickListener(v -> send(new TdApi.ResendAuthenticationCode(null),
-                o -> runOnUiThread(() -> toast(isError(o) ? errText(o) : "কোড আবার পাঠানো হয়েছে"))));
+                o -> runOnUiThread(() -> toast(isError(o) ? errText(o) : "Code resent"))));
         root.addView(resend);
         setContentView(root);
     }
@@ -549,24 +1050,24 @@ public class MainActivity extends Activity {
     private void showPasswordScreen(String hint) {
         LinearLayout root = page();
         root.addView(logoView(84));
-        TextView title = text("দুই ধাপের পাসওয়ার্ড", 25, DARK, true);
+        TextView title = text("Two-step password", 25, DARK, true);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, dp(14), 0, dp(6));
         root.addView(title);
-        TextView sub = text("আপনার টেলিগ্রাম অ্যাকাউন্টে Two-Step Verification চালু আছে।"
-                + (hint != null && !hint.isEmpty() ? "\nইঙ্গিত: " + hint : ""), 15, MUTED, false);
+        TextView sub = text("Two-Step Verification is enabled on your Telegram account."
+                + (hint != null && !hint.isEmpty() ? "\nHint: " + hint : ""), 15, MUTED, false);
         sub.setGravity(Gravity.CENTER);
         root.addView(sub);
-        EditText pass = input("পাসওয়ার্ড", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText pass = input("Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         root.addView(pass);
-        Button next = primaryButton("লগইন করুন");
+        Button next = primaryButton("Log in");
         next.setOnClickListener(v -> {
             String p = pass.getText().toString();
-            if (p.isEmpty()) { toast("পাসওয়ার্ড দিন"); return; }
+            if (p.isEmpty()) { toast("Enter password"); return; }
             next.setEnabled(false);
             send(new TdApi.CheckAuthenticationPassword(p), o -> runOnUiThread(() -> {
                 next.setEnabled(true);
-                if (isError(o)) toast("পাসওয়ার্ড ভুল: " + errText(o));
+                if (isError(o)) toast("Incorrect password: " + errText(o));
             }));
         });
         root.addView(next);
@@ -576,17 +1077,17 @@ public class MainActivity extends Activity {
     private void showRegisterScreen() {
         LinearLayout root = page();
         root.addView(logoView(84));
-        TextView title = text("নতুন টেলিগ্রাম অ্যাকাউন্ট", 24, DARK, true);
+        TextView title = text("New Telegram account", 24, DARK, true);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, dp(14), 0, dp(6));
         root.addView(title);
-        EditText first = input("নাম", InputType.TYPE_CLASS_TEXT);
+        EditText first = input("Name", InputType.TYPE_CLASS_TEXT);
         root.addView(first);
-        EditText last = input("পদবি (ঐচ্ছিক)", InputType.TYPE_CLASS_TEXT);
+        EditText last = input("Last name (optional)", InputType.TYPE_CLASS_TEXT);
         root.addView(last);
-        Button next = primaryButton("অ্যাকাউন্ট তৈরি করুন");
+        Button next = primaryButton("Create account");
         next.setOnClickListener(v -> {
-            if (first.getText().toString().trim().isEmpty()) { toast("নাম দিন"); return; }
+            if (first.getText().toString().trim().isEmpty()) { toast("Enter name"); return; }
             send(new TdApi.RegisterUser(first.getText().toString().trim(),
                     last.getText().toString().trim(), false),
                     o -> runOnUiThread(() -> { if (isError(o)) toast(errText(o)); }));
@@ -598,21 +1099,21 @@ public class MainActivity extends Activity {
     private void showEmailScreen(boolean codeStep) {
         LinearLayout root = page();
         root.addView(logoView(84));
-        TextView title = text(codeStep ? "ইমেইল কোড দিন" : "ইমেইল দিন", 25, DARK, true);
+        TextView title = text(codeStep ? "Enter email code" : "Enter email", 25, DARK, true);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, dp(14), 0, dp(6));
         root.addView(title);
-        TextView sub = text("টেলিগ্রাম আপনার ইমেইল যাচাই করতে চাইছে", 15, MUTED, false);
+        TextView sub = text("Telegram wants to verify your email", 15, MUTED, false);
         sub.setGravity(Gravity.CENTER);
         root.addView(sub);
-        EditText field = input(codeStep ? "ইমেইলে পাঠানো কোড" : "ইমেইল ঠিকানা",
+        EditText field = input(codeStep ? "Code sent to email" : "Email address",
                 codeStep ? InputType.TYPE_CLASS_NUMBER
                         : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         root.addView(field);
-        Button next = primaryButton("পরবর্তী");
+        Button next = primaryButton("Next");
         next.setOnClickListener(v -> {
             String val = field.getText().toString().trim();
-            if (val.isEmpty()) { toast("তথ্য দিন"); return; }
+            if (val.isEmpty()) { toast("Enter your details"); return; }
             TdApi.Function<?> fn = codeStep
                     ? new TdApi.CheckAuthenticationEmailCode(new TdApi.EmailAddressAuthenticationCode(val))
                     : new TdApi.SetAuthenticationEmailAddress(val);
@@ -639,7 +1140,7 @@ public class MainActivity extends Activity {
     private Runnable backAction = null;
     private boolean appUnlocked = false;
     private boolean vaultUnlocked = false;
-    private String cloudFilter = "সব";
+    private String cloudFilter = "All";
     private String cloudSearch = "";
     private File localDir = null;
     private boolean showHidden = false;
@@ -791,8 +1292,11 @@ public class MainActivity extends Activity {
                         new int[]{BLUE, Color.parseColor(darkTheme ? "#1D6FA8" : "#54C3F5")});
                 pill.setCornerRadius(dp(20));
                 cell.setBackground(pill);
-                cell.setElevation(dp(4));
+                cell.setElevation(dp(5));
+            } else {
+                cell.setBackground(round(chipColor(), 20));
             }
+            pressable(cell);
             NavIconView icon = new NavIconView(this, t[0],
                     active ? Color.WHITE : MUTED, active);
             icon.setLayoutParams(new LinearLayout.LayoutParams(dp(27), dp(27)));
@@ -954,8 +1458,17 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(22);
         row.setLayoutParams(lp);
-        TextView t = text(title, 18, DARK, true);
-        t.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        String shown = title;
+        int sp = title.indexOf(' ');
+        if (sp > 0 && glyphKind(title.substring(0, sp)) != null) {
+            row.addView(iconChip(title.substring(0, sp), 34));
+            shown = title.substring(sp + 1);
+        }
+        TextView t = text(shown, 18, DARK, true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = dp(10);
+        t.setLayoutParams(tlp);
         row.addView(t);
         if (action != null) {
             TextView a = text(action, 14, BLUE, true);
@@ -976,11 +1489,7 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4), dp(11), dp(4), dp(11));
-        TextView ic = text(icon, 22, BLUE, false);
-        ic.setGravity(Gravity.CENTER);
-        ic.setBackground(round(Color.parseColor(darkTheme ? "#1D3A52" : "#E8F5FE"), 14));
-        ic.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
-        row.addView(ic);
+        row.addView(iconChip(icon, 48));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
@@ -991,6 +1500,7 @@ public class MainActivity extends Activity {
         row.addView(texts);
         if (onClick != null) {
             row.addView(text("›", 24, MUTED, false));
+            pressable(row);
             row.setOnClickListener(v -> onClick.run());
         }
         return row;
@@ -1004,11 +1514,7 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4), dp(8), dp(4), dp(8));
-        TextView ic = text(icon, 18, BLUE, false);
-        ic.setGravity(Gravity.CENTER);
-        ic.setBackground(round(Color.parseColor(darkTheme ? "#1D3A52" : "#E8F5FE"), 12));
-        ic.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
-        row.addView(ic);
+        row.addView(iconChip(icon, 40));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
@@ -1019,6 +1525,7 @@ public class MainActivity extends Activity {
         row.addView(texts);
         if (onClick != null) {
             row.addView(text("›", 20, MUTED, false));
+            pressable(row);
             row.setOnClickListener(v -> onClick.run());
         }
         return row;
@@ -1036,11 +1543,18 @@ public class MainActivity extends Activity {
     private View buildHomeTab() {
         LinearLayout col = new LinearLayout(this);
 
-        // Header: greeting + name on the left, profile at the FAR RIGHT.
-        // Tapping the profile opens Settings (Khalilur, 2026-12-22).
+        // Header: greeting + name on the left, profile picture at the FAR
+        // RIGHT edge of the screen (Khalilur, 2026-12-22: "ekdom dan pashe").
+        // The page column has 18dp side padding; the header cancels the right
+        // padding with a -18dp right margin so the avatar sits flush against
+        // the screen's right edge with no gap. Tapping it opens Settings.
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        hlp.rightMargin = -dp(18); // cancel page padding -> flush right edge
+        header.setLayoutParams(hlp);
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
@@ -1052,30 +1566,44 @@ public class MainActivity extends Activity {
         titles.addView(nameView);
         header.addView(titles);
         FrameLayout avatarBox = new FrameLayout(this);
-        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(dp(62), dp(62));
+        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(dp(60), dp(62));
         abp.leftMargin = dp(10);
-        abp.rightMargin = -dp(12); // flush with the screen's right edge
+        abp.rightMargin = 0;
         avatarBox.setLayoutParams(abp);
         profileView = new ImageView(this);
         profileView.setImageResource(R.mipmap.ic_launcher);
         profileView.setScaleType(ImageView.ScaleType.CENTER_CROP);
         profileView.setBackground(roundStroke(CARD, BLUE, 2, 30));
         profileView.setClipToOutline(true);
-        profileView.setElevation(dp(4));
+        profileView.setElevation(dp(5));
+        // avatar's right edge = box's right edge = screen's right edge
         avatarBox.addView(profileView, new FrameLayout.LayoutParams(
-                dp(56), dp(56), Gravity.CENTER_VERTICAL | Gravity.END));
+                dp(58), dp(58), Gravity.CENTER_VERTICAL | Gravity.END));
         View dot = new View(this);
         dot.setBackground(roundStroke(GREEN, CARD, 2, 7));
-        avatarBox.addView(dot, new FrameLayout.LayoutParams(
-                dp(15), dp(15), Gravity.TOP | Gravity.END));
-        TextView gear = text("⚙️", 11, Color.WHITE, false);
-        gear.setGravity(Gravity.CENTER);
-        gear.setBackground(round(BLUE, 11));
-        gear.setElevation(dp(4));
-        avatarBox.addView(gear, new FrameLayout.LayoutParams(
-                dp(22), dp(22), Gravity.BOTTOM | Gravity.START));
+        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
+                dp(15), dp(15), Gravity.TOP | Gravity.END);
+        dlp.topMargin = dp(1);
+        dlp.rightMargin = dp(1);
+        avatarBox.addView(dot, dlp);
+        FrameLayout gearBadge = new FrameLayout(this);
+        gearBadge.setBackground(round(BLUE, 11));
+        gearBadge.setElevation(dp(4));
+        GlyphView gear = new GlyphView(this, "gear", Color.WHITE);
+        gearBadge.addView(gear, new FrameLayout.LayoutParams(
+                dp(15), dp(15), Gravity.CENTER));
+        avatarBox.addView(gearBadge, new FrameLayout.LayoutParams(
+                dp(23), dp(23), Gravity.BOTTOM | Gravity.START));
         avatarBox.setContentDescription("Settings");
-        avatarBox.setOnClickListener(v -> openSettings());
+        pressable(avatarBox);
+        avatarBox.setOnClickListener(v -> {
+            if (animationsOn()) {
+                v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90)
+                        .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f)
+                                .setDuration(140).start()).start();
+            }
+            openSettings();
+        });
         header.addView(avatarBox);
         col.addView(header);
         loadProfilePhoto();
@@ -1092,7 +1620,7 @@ public class MainActivity extends Activity {
         searchBox.setLayoutParams(sbp);
         searchBox.addView(text("🔍", 17, MUTED, false));
         EditText search = new EditText(this);
-        search.setHint("ফাইল, ছবি, মানুষ — সব খুঁজুন");
+        search.setHint("Search files, photos, people — everything");
         search.setTextSize(15);
         search.setTextColor(DARK);
         search.setHintTextColor(MUTED);
@@ -1100,7 +1628,7 @@ public class MainActivity extends Activity {
         search.setSingleLine(true);
         search.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         searchBox.addView(search);
-        Button searchBtn = smallButton("খুঁজুন");
+        Button searchBtn = smallButton("Search");
         searchBtn.setOnClickListener(v -> globalSearch(search.getText().toString().trim()));
         searchBox.addView(searchBtn);
         col.addView(searchBox);
@@ -1142,7 +1670,7 @@ public class MainActivity extends Activity {
         actions.setLayoutParams(ap);
         actions.addView(cloudAction("⬆️", "Upload", v -> pickFiles(null)));
         actions.addView(cloudAction("📁", "Folder", v -> { currentTab = "cloud"; buildNav(); showTab("cloud"); }));
-        actions.addView(cloudAction("🔄", "Sync", v -> { toast("সিঙ্ক হচ্ছে…"); loadFiles(true); }));
+        actions.addView(cloudAction("🔄", "Sync", v -> { toast("Syncing…"); loadFiles(true); }));
         cloud.addView(actions);
         col.addView(cloud);
 
@@ -1152,7 +1680,7 @@ public class MainActivity extends Activity {
         folderCard.setPadding(dp(10), dp(6), dp(10), dp(6));
         List<Folder> fs = folders();
         if (fs.isEmpty()) {
-            TextView e = text("এখনো ফোল্ডার নেই — যত খুশি ফোল্ডার বানাতে পারবেন, প্রতিটার আলাদা রঙসহ।", 14, MUTED, false);
+            TextView e = text("No folders yet — create as many folders as you like, each with its own color.", 14, MUTED, false);
             e.setPadding(dp(8), dp(12), dp(8), dp(12));
             folderCard.addView(e);
         }
@@ -1167,7 +1695,7 @@ public class MainActivity extends Activity {
         LinearLayout vaultCard = card();
         vaultCard.setPadding(dp(10), dp(6), dp(10), dp(6));
         vaultCard.addView(menuRow("🔒", "Private Vault",
-                prefs().contains("vault_pin") ? "PIN দিয়ে খুলুন — গোপন ফাইল এখানে" : "প্রথমবার PIN সেট করুন",
+                prefs().contains("vault_pin") ? "Unlock with PIN — your private files are here" : "Set PIN for the first time",
                 this::openVault));
         col.addView(vaultCard);
 
@@ -1179,30 +1707,30 @@ public class MainActivity extends Activity {
         int mediaCount = 0, musicCount = 0, starredCount = 0;
         for (DriveItem it : allItems) {
             if (it.vault || it.trash) continue;
-            if ("ছবি".equals(it.kind) || "ভিডিও".equals(it.kind)) mediaCount++;
-            if ("অডিও".equals(it.kind)) musicCount++;
+            if ("Photos".equals(it.kind) || "Videos".equals(it.kind)) mediaCount++;
+            if ("Audio".equals(it.kind)) musicCount++;
             if (it.starred) starredCount++;
         }
         lib.addView(menuRow("🖼️", "Photos & Videos",
-                "ক্লাউডের ছবি ও ভিডিও  •  " + mediaCount + "টি", () -> openLibrary("media")));
+                "Cloud photos & videos  •  " + mediaCount + "items", () -> openLibrary("media")));
         lib.addView(divider());
         lib.addView(menuRow("🎵", "Music",
-                "ক্লাউডের অডিও ও গান  •  " + musicCount + "টি", () -> openLibrary("music")));
+                "Cloud audio and music  •  " + musicCount + "items", () -> openLibrary("music")));
         lib.addView(divider());
-        lib.addView(menuRow("👥", "People", "টেলিগ্রাম চ্যাটের মানুষ ও তাদের মিডিয়া", this::openPeople));
+        lib.addView(menuRow("👥", "People", "People from your Telegram chats and their media", this::openPeople));
         lib.addView(divider());
         lib.addView(menuRow("⭐", "Starred",
-                "তারকা দেওয়া ফাইল  •  " + starredCount + "টি", () -> openLibrary("starred")));
+                "Starred files  •  " + starredCount + "items", () -> openLibrary("starred")));
         lib.addView(divider());
-        lib.addView(menuRow("✨", "Smart Albums", "তারিখ ও ধরন অনুযায়ী অটো অ্যালবাম", this::openSmartAlbums));
+        lib.addView(menuRow("✨", "Smart Albums", "Auto albums by date and type", this::openSmartAlbums));
         lib.addView(divider());
-        lib.addView(menuRow("📌", "Offline Pins", "ইন্টারনেট ছাড়াই খোলা যাবে", this::openPins));
+        lib.addView(menuRow("📌", "Offline Pins", "Opens without internet", this::openPins));
         col.addView(lib);
 
         // On this device
         col.addView(sectionHeader("📱 On this device", null, null));
         LinearLayout dev = card();
-        TextView devStats = text("গণনা হচ্ছে…", 14, MUTED, false);
+        TextView devStats = text("Counting…", 14, MUTED, false);
         dev.addView(devStats);
         col.addView(dev);
         scanDeviceCounts(devStats);
@@ -1218,17 +1746,17 @@ public class MainActivity extends Activity {
         LinearLayout prem = card();
         prem.setPadding(dp(10), dp(6), dp(10), dp(6));
         prem.addView(menuRow("📲", "Backup your entire phone",
-                "WhatsApp-সহ পুরো ফোনের ব্যাকআপ টেলিগ্রাম ক্লাউডে", this::openFullBackup));
+                "Back up your whole phone, including WhatsApp, to Telegram cloud", this::openFullBackup));
         prem.addView(divider());
         prem.addView(menuRow("♻️", "Auto Backup",
-                "নির্বাচিত ফোল্ডার নিজে নিজে ব্যাকআপ হবে", this::openAutoBackup));
+                "Selected folders back up automatically", this::openAutoBackup));
         prem.addView(divider());
-        prem.addView(menuRow("📊", "Storage Insights", "কোথায় কত জায়গা যাচ্ছে", this::openInsights));
+        prem.addView(menuRow("📊", "Storage Insights", "What's using your storage", this::openInsights));
         prem.addView(divider());
-        prem.addView(menuRow("🔁", "Transfer Queue", "আপলোড/ডাউনলোডের অবস্থা", this::openTransfers));
+        prem.addView(menuRow("🔁", "Transfer Queue", "Upload/download status", this::openTransfers));
         col.addView(prem);
 
-        TextView footer = text("TeleSpace Cloud  •  Version 1.1", 12, MUTED, false);
+        TextView footer = text("TeleSpace Cloud  •  Version 1.2", 12, MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(22), 0, 0);
         col.addView(footer);
@@ -1240,16 +1768,12 @@ public class MainActivity extends Activity {
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER);
         cell.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-        TextView ic = text(icon, 24, BLUE, false);
-        ic.setGravity(Gravity.CENTER);
-        ic.setBackground(round(BLUE, 26));
-        ic.setTextColor(Color.WHITE);
-        ic.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
-        cell.addView(ic);
+        cell.addView(iconChip(icon, 54, BLUE, Color.WHITE));
         TextView lb = text(label, 14, DARK, true);
         lb.setGravity(Gravity.CENTER);
         lb.setPadding(0, dp(6), 0, 0);
         cell.addView(lb);
+        pressable(cell);
         cell.setOnClickListener(click);
         return cell;
     }
@@ -1260,7 +1784,11 @@ public class MainActivity extends Activity {
         b.setTextSize(14);
         b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(round(BLUE, 12));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{BLUE, Color.parseColor(darkTheme ? "#1D6FA8" : "#54C3F5")});
+        bg.setCornerRadius(dp(12));
+        b.setBackground(bg);
+        pressable(b);
         b.setAllCaps(false);
         b.setLayoutParams(new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(42)));
         return b;
@@ -1269,14 +1797,14 @@ public class MainActivity extends Activity {
     private String cloudStatsText() {
         long total = 0; int count = 0;
         for (DriveItem it : allItems) if (!it.vault && !it.trash) { total += Math.max(0, it.size); count++; }
-        String limit = me != null && me.isPremium ? "প্রতি ফাইল সর্বোচ্চ 4 GB (Premium)"
-                : "প্রতি ফাইল সর্বোচ্চ 2 GB";
-        return count + "টি ফাইল  •  মোট " + humanSize(total) + "\n" + limit + "  •  Saved Messages-এ সংরক্ষিত";
+        String limit = me != null && me.isPremium ? "Up to 4 GB per file (Premium)"
+                : "Up to 2 GB per file";
+        return count + " files  •  Total " + humanSize(total) + "\n" + limit + "  •  Saved in Saved Messages";
     }
 
     private String folderSummaryText() {
         List<Folder> fs = folders();
-        if (fs.isEmpty()) return "ফোল্ডার: এখনো নেই";
+        if (fs.isEmpty()) return "Folder: none yet";
         StringBuilder sb = new StringBuilder();
         for (Folder f : fs) {
             int n = 0;
@@ -1343,17 +1871,13 @@ public class MainActivity extends Activity {
         int n = 0; long size = 0;
         for (DriveItem it : allItems) if (f.name.equals(it.folder)) { n++; size += Math.max(0, it.size); }
         String sub = f.chatId != 0
-                ? ("group".equals(f.type) ? "👥 গ্রুপ: " : "📣 চ্যানেল: ") + f.chatTitle
-                : n + "টি ফাইল  •  " + humanSize(size);
+                ? ("group".equals(f.type) ? "👥 Group: " : "📣 Channel: ") + f.chatTitle
+                : n + " files  •  " + humanSize(size);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(6), dp(11), dp(6), dp(11));
-        TextView ic = text("📁", 24, Color.WHITE, false);
-        ic.setGravity(Gravity.CENTER);
-        ic.setBackground(round(f.color, 14));
-        ic.setLayoutParams(new LinearLayout.LayoutParams(dp(50), dp(50)));
-        row.addView(ic);
+        row.addView(iconChip("📁", 50, f.color, Color.WHITE));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
@@ -1366,12 +1890,13 @@ public class MainActivity extends Activity {
         more.setPadding(dp(12), dp(8), dp(6), dp(8));
         more.setOnClickListener(v -> folderOptions(f));
         row.addView(more);
+        pressable(row);
         row.setOnClickListener(v -> openFolderView(f));
         return row;
     }
 
     private void folderOptions(Folder f) {
-        String[] opts = {"খুলুন", "রঙ বদলান", "নাম বদলান", "ফোল্ডারে আপলোড করুন", "ফোল্ডার মুছে ফেলুন"};
+        String[] opts = {"Open", "Change color", "Rename", "Upload to folder", "Delete folder"};
         new AlertDialog.Builder(this).setTitle("📁 " + f.name)
                 .setItems(opts, (d, w) -> {
                     if (w == 0) openFolderView(f);
@@ -1410,19 +1935,19 @@ public class MainActivity extends Activity {
             }
             grid.addView(row);
         }
-        holder[0] = new AlertDialog.Builder(this).setTitle("ফোল্ডারের রঙ বেছে নিন")
-                .setView(grid).setNegativeButton("বাতিল", null).create();
+        holder[0] = new AlertDialog.Builder(this).setTitle("Choose folder color")
+                .setView(grid).setNegativeButton("Cancel", null).create();
         holder[0].show();
     }
 
     private void renameFolder(Folder f) {
         EditText name = new EditText(this);
         name.setText(f.name);
-        new AlertDialog.Builder(this).setTitle("ফোল্ডারের নাম বদলান").setView(name)
-                .setPositiveButton("সংরক্ষণ", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("Rename folder").setView(name)
+                .setPositiveButton("Save", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (n.isEmpty() || n.equals(f.name)) return;
-                    if (folderByName(n) != null) { toast("এই নামে ফোল্ডার আছে"); return; }
+                    if (folderByName(n) != null) { toast("A folder with this name already exists"); return; }
                     List<Folder> list = folders();
                     for (Folder x : list) if (x.name.equals(f.name)) x.name = n;
                     saveFolders(list);
@@ -1430,20 +1955,20 @@ public class MainActivity extends Activity {
                         it.folder = n;
                         editCaption(it);
                     }
-                    toast("নাম বদলানো হয়েছে");
+                    toast("Renamed");
                     showTab(currentTab);
-                }).setNegativeButton("বাতিল", null).show();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void deleteFolder(Folder f) {
-        new AlertDialog.Builder(this).setTitle("ফোল্ডার মুছে ফেলবেন?")
-                .setMessage("“" + f.name + "” ফোল্ডারটি তালিকা থেকে যাবে, কিন্তু ভেতরের ফাইল ক্লাউডেই থাকবে।")
-                .setPositiveButton("মুছে ফেলুন", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("Delete folder?")
+                .setMessage("“" + f.name + "” folder will be removed from the list, but the files inside will stay in the cloud.")
+                .setPositiveButton("Delete", (d, w) -> {
                     List<Folder> list = folders();
                     list.removeIf(x -> x.name.equals(f.name));
                     saveFolders(list);
                     showTab(currentTab);
-                }).setNegativeButton("বাতিল", null).show();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void createFolderDialog() {
@@ -1451,44 +1976,44 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(10), dp(20), dp(4));
         EditText name = new EditText(this);
-        name.setHint("ফোল্ডারের নাম");
+        name.setHint("Folder name");
         box.addView(name);
-        TextView note = text("যত খুশি ফোল্ডার বানাতে পারবেন। প্রতিটার আলাদা রঙ দিতে পারবেন।\nচাইলে ফোল্ডারটি টেলিগ্রাম গ্রুপ বা চ্যানেলের সাথে যুক্ত করতে পারবেন — তখন ফাইল ওই গ্রুপ/চ্যানেলেই যাবে ও আসবে।",
+        TextView note = text("Create as many folders as you like. Give each one its own color.\nYou can also link a folder to a Telegram group or channel — files will then go to and come from that group/channel.",
                 13, MUTED, false);
         note.setPadding(0, dp(10), 0, 0);
         box.addView(note);
-        new AlertDialog.Builder(this).setTitle("নতুন ফোল্ডার").setView(box)
-                .setPositiveButton("সাধারণ ফোল্ডার", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("New folder").setView(box)
+                .setPositiveButton("General folder", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (!validNewFolder(n)) return;
                     Folder f = new Folder(n, FOLDER_COLORS[folders().size() % FOLDER_COLORS.length]);
                     List<Folder> list = folders(); list.add(f); saveFolders(list);
-                    pickFolderColor(f, () -> { toast("ফোল্ডার তৈরি: " + n); showTab(currentTab); });
+                    pickFolderColor(f, () -> { toast("Folder created: " + n); showTab(currentTab); });
                 })
-                .setNeutralButton("গ্রুপের সাথে যুক্ত", (d, w) -> {
+                .setNeutralButton("Linked to group", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (validNewFolder(n)) pickLinkChat(n, "group");
                 })
-                .setNegativeButton("চ্যানেলের সাথে যুক্ত", (d, w) -> {
+                .setNegativeButton("Linked to channel", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (validNewFolder(n)) pickLinkChat(n, "channel");
                 }).show();
     }
 
     private boolean validNewFolder(String n) {
-        if (n.isEmpty()) { toast("ফোল্ডারের নাম দিন"); return false; }
-        if (folderByName(n) != null) { toast("এই নামে ফোল্ডার আছে"); return false; }
+        if (n.isEmpty()) { toast("Enter folder name"); return false; }
+        if (folderByName(n) != null) { toast("A folder with this name already exists"); return false; }
         return true;
     }
 
     private void pickLinkChat(String folderName, String type) {
-        toast("চ্যাটের তালিকা আসছে…");
+        toast("Loading chat list…");
         send(new TdApi.GetChats(new TdApi.ChatListMain(), 200), o -> {
             if (isError(o)) { runOnUiThread(() -> toast(errText(o))); return; }
             long[] ids = ((TdApi.Chats) o).chatIds;
             List<Folder> found = new ArrayList<>();
             if (ids == null || ids.length == 0) {
-                runOnUiThread(() -> toast("কোনো চ্যাট পাওয়া যায়নি"));
+                runOnUiThread(() -> toast("No chats found"));
                 return;
             }
             int[] remaining = {ids.length};
@@ -1502,7 +2027,7 @@ public class MainActivity extends Activity {
                             boolean isGroup = chat.type instanceof TdApi.ChatTypeBasicGroup
                                     || (chat.type instanceof TdApi.ChatTypeSupergroup && !isChannel);
                             if (("channel".equals(type) && isChannel) || ("group".equals(type) && isGroup)) {
-                                Folder f = new Folder(chat.title == null ? "চ্যাট" : chat.title, BLUE);
+                                Folder f = new Folder(chat.title == null ? "Chat" : chat.title, BLUE);
                                 f.chatId = chat.id; f.chatTitle = f.name; f.type = type;
                                 found.add(f);
                             }
@@ -1518,21 +2043,21 @@ public class MainActivity extends Activity {
 
     private void showLinkChatPicker(String folderName, String type, List<Folder> chats) {
         if (chats.isEmpty()) {
-            toast("channel".equals(type) ? "আপনার কোনো চ্যানেল পাওয়া যায়নি" : "আপনার কোনো গ্রুপ পাওয়া যায়নি");
+            toast("channel".equals(type) ? "No channels found" : "No groups found");
             return;
         }
         String[] names = new String[chats.size()];
         for (int i = 0; i < chats.size(); i++) names[i] = ("channel".equals(type) ? "📣 " : "👥 ") + chats.get(i).chatTitle;
         new AlertDialog.Builder(this)
-                .setTitle("channel".equals(type) ? "চ্যানেল বেছে নিন" : "গ্রুপ বেছে নিন")
+                .setTitle("channel".equals(type) ? "Choose a channel" : "Choose a group")
                 .setItems(names, (d, w) -> {
                     Folder f = new Folder(folderName, FOLDER_COLORS[folders().size() % FOLDER_COLORS.length]);
                     f.chatId = chats.get(w).chatId;
                     f.chatTitle = chats.get(w).chatTitle;
                     f.type = type;
                     List<Folder> list = folders(); list.add(f); saveFolders(list);
-                    pickFolderColor(f, () -> { toast("ফোল্ডার যুক্ত হয়েছে: " + f.chatTitle); showTab(currentTab); });
-                }).setNegativeButton("বাতিল", null).show();
+                    pickFolderColor(f, () -> { toast("Folder added: " + f.chatTitle); showTab(currentTab); });
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void openFolderView(Folder f) {
@@ -1557,8 +2082,8 @@ public class MainActivity extends Activity {
         texts.setLayoutParams(tp);
         texts.addView(text(f.name, 21, DARK, true));
         texts.addView(text(f.chatId != 0
-                ? ("group".equals(f.type) ? "👥 গ্রুপ: " : "📣 চ্যানেল: ") + f.chatTitle
-                : "Telegram Cloud ফোল্ডার", 13, MUTED, false));
+                ? ("group".equals(f.type) ? "👥 Group: " : "📣 Channel: ") + f.chatTitle
+                : "Telegram Cloud folder", 13, MUTED, false));
         head.addView(texts);
         col.addView(head);
 
@@ -1568,7 +2093,7 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         bp.topMargin = dp(16);
         btns.setLayoutParams(bp);
-        Button up = smallButton("⬆️ আপলোড");
+        Button up = smallButton("⬆️ Upload");
         up.setLayoutParams(new LinearLayout.LayoutParams(0, dp(46), 1f));
         up.setOnClickListener(v -> pickFiles(f));
         btns.addView(up);
@@ -1589,17 +2114,17 @@ public class MainActivity extends Activity {
             listBox.addView(loadingText());
             loadChatItems(f.chatId, items -> {
                 folderItems.clear(); folderItems.addAll(items);
-                fillItemList(listBox, items, "এই ফোল্ডারে এখনো ফাইল নেই।");
+                fillItemList(listBox, items, "No files in this folder yet.");
             });
         } else {
             List<DriveItem> items = new ArrayList<>();
             for (DriveItem it : allItems) if (f.name.equals(it.folder) && !it.vault && !it.trash) items.add(it);
-            fillItemList(listBox, items, "এই ফোল্ডারে এখনো ফাইল নেই। উপরে আপলোড করুন।");
+            fillItemList(listBox, items, "No files in this folder yet. Upload above.");
         }
     }
 
     private TextView loadingText() {
-        TextView t = text("লোড হচ্ছে…", 15, MUTED, false);
+        TextView t = text("Loading…", 15, MUTED, false);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, dp(30), 0, dp(10));
         return t;
@@ -1649,7 +2174,7 @@ public class MainActivity extends Activity {
         folderCard.setPadding(dp(10), dp(6), dp(10), dp(6));
         List<Folder> fs = folders();
         if (fs.isEmpty()) {
-            TextView e = text("এখনো ফোল্ডার নেই।", 14, MUTED, false);
+            TextView e = text("No folders yet.", 14, MUTED, false);
             e.setPadding(dp(8), dp(12), dp(8), dp(12));
             folderCard.addView(e);
         }
@@ -1667,7 +2192,7 @@ public class MainActivity extends Activity {
         searchBox.setPadding(dp(16), dp(4), dp(6), dp(4));
         searchBox.addView(text("🔍", 17, MUTED, false));
         EditText search = new EditText(this);
-        search.setHint("ক্লাউডে খুঁজুন…");
+        search.setHint("Search cloud…");
         search.setText(cloudSearch);
         search.setTextSize(15);
         search.setTextColor(DARK);
@@ -1676,7 +2201,7 @@ public class MainActivity extends Activity {
         search.setSingleLine(true);
         search.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         searchBox.addView(search);
-        Button sb = smallButton("খুঁজুন");
+        Button sb = smallButton("Search");
         sb.setOnClickListener(v -> { cloudSearch = search.getText().toString().trim(); showTab("cloud"); });
         searchBox.addView(sb);
         col.addView(searchBox);
@@ -1687,7 +2212,7 @@ public class MainActivity extends Activity {
         LinearLayout chipRowLocal = new LinearLayout(this);
         chipRowLocal.setOrientation(LinearLayout.HORIZONTAL);
         chipRowLocal.setPadding(0, dp(14), 0, dp(4));
-        String[] filters = {"সব", "ছবি", "ভিডিও", "অডিও", "ডকুমেন্ট", "অ্যাপস", "আর্কাইভ", "ফোল্ডার"};
+        String[] filters = {"All", "Photos", "Videos", "Audio", "Documents", "Apps", "Archive", "Folders"};
         for (String flt : filters) {
             TextView c = text(flt, 14, flt.equals(cloudFilter) ? Color.WHITE : DARK, true);
             c.setBackground(flt.equals(cloudFilter) ? round(BLUE, 20) : roundStroke(CARD, LINE, 1, 20));
@@ -1717,8 +2242,8 @@ public class MainActivity extends Activity {
         sobp.leftMargin = dp(8);
         sortBtn.setLayoutParams(sobp);
         sortBtn.setOnClickListener(v -> {
-            String[] modes = {"তারিখ", "নাম", "সাইজ"};
-            new AlertDialog.Builder(this).setTitle("Sort করুন")
+            String[] modes = {"Date", "Name", "Size"};
+            new AlertDialog.Builder(this).setTitle("Sort")
                     .setItems(modes, (d, w) -> { sortMode = modes[w]; showTab("cloud"); }).show();
         });
         viewTools.addView(sortBtn);
@@ -1729,8 +2254,8 @@ public class MainActivity extends Activity {
         listBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(listBox);
 
-        if ("ফোল্ডার".equals(cloudFilter)) {
-            if (fs.isEmpty()) listBox.addView(emptyText("কোনো ফোল্ডার নেই।"));
+        if ("Folders".equals(cloudFilter)) {
+            if (fs.isEmpty()) listBox.addView(emptyText("No folders."));
             for (Folder f : fs) {
                 if (cloudSearch.isEmpty() || f.name.toLowerCase(Locale.US)
                         .contains(cloudSearch.toLowerCase(Locale.US))) {
@@ -1751,10 +2276,10 @@ public class MainActivity extends Activity {
                 items.add(it);
             }
             sortItems(items);
-            if (gridMode) fillGrid(listBox, items, "এই বিভাগে কোনো ফাইল নেই।");
-            else fillItemList(listBox, items, "এই বিভাগে কোনো ফাইল নেই।");
+            if (gridMode) fillGrid(listBox, items, "No files in this category.");
+            else fillItemList(listBox, items, "No files in this category.");
             if (!cloudSearch.isEmpty()) {
-                Button deep = smallButton("টেলিগ্রামে গভীরভাবে খুঁজুন");
+                Button deep = smallButton("Deep search in Telegram");
                 LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(
                         LayoutParams.MATCH_PARENT, dp(46));
                 dp2.topMargin = dp(14);
@@ -1762,7 +2287,7 @@ public class MainActivity extends Activity {
                 deep.setOnClickListener(v -> searchInTelegram(cloudSearch, listBox));
                 col.addView(deep);
             }
-            Button more = smallButton("আরো পুরনো ফাইল লোড করুন");
+            Button more = smallButton("Load older files");
             LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(
                     LayoutParams.MATCH_PARENT, dp(46));
             mp.topMargin = dp(10);
@@ -1776,13 +2301,13 @@ public class MainActivity extends Activity {
     private boolean matchesFilter(DriveItem it, String filter) {
         String n = it.name == null ? "" : it.name.toLowerCase(Locale.US);
         switch (filter) {
-            case "সব": return true;
-            case "ছবি": return "ছবি".equals(it.kind);
-            case "ভিডিও": return "ভিডিও".equals(it.kind);
-            case "অডিও": return "অডিও".equals(it.kind);
-            case "ডকুমেন্ট": return "ডকুমেন্ট".equals(it.kind) || "নোট".equals(it.kind);
-            case "অ্যাপস": return n.endsWith(".apk");
-            case "আর্কাইভ": return n.endsWith(".zip") || n.endsWith(".rar") || n.endsWith(".7z")
+            case "All": return true;
+            case "Photos": return "Photos".equals(it.kind);
+            case "Videos": return "Videos".equals(it.kind);
+            case "Audio": return "Audio".equals(it.kind);
+            case "Documents": return "Documents".equals(it.kind) || "Notes".equals(it.kind);
+            case "Apps": return n.endsWith(".apk");
+            case "Archive": return n.endsWith(".zip") || n.endsWith(".rar") || n.endsWith(".7z")
                     || n.endsWith(".tar") || n.endsWith(".gz");
             default: return true;
         }
@@ -1811,11 +2336,7 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         rp.topMargin = dp(9);
         row.setLayoutParams(rp);
-        TextView icon = text(iconFor(it), 25, BLUE, false);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(round(Color.parseColor(darkTheme ? "#1D3A52" : "#E8F5FE"), 14));
-        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
-        row.addView(icon);
+        row.addView(iconChip(iconFor(it), 52));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
@@ -1828,13 +2349,14 @@ public class MainActivity extends Activity {
         String date = new SimpleDateFormat("d MMM yyyy, h:mm a", Locale.US).format(new Date(it.date * 1000L));
         String meta = it.kind + (it.size > 0 ? "  •  " + humanSize(it.size) : "")
                 + (it.folder != null && !it.folder.isEmpty() ? "  •  📁 " + it.folder : "")
-                + "\n" + date + (it.sending ? "  •  আপলোড হচ্ছে…" : "");
+                + "\n" + date + (it.sending ? "  •  Uploading…" : "");
         texts.addView(text(meta, 12, MUTED, false));
         row.addView(texts);
         row.addView(text("⋯", 22, MUTED, true));
         if (selectedIds.contains(it.messageId)) {
             row.setBackground(roundStroke(Color.parseColor(darkTheme ? "#1D3A52" : "#D8F0FE"), BLUE, 2, 16));
         }
+        pressable(row);
         row.setOnClickListener(v -> {
             if (!selectedIds.isEmpty()) {
                 if (!selectedIds.remove(it.messageId)) selectedIds.add(it.messageId);
@@ -1843,7 +2365,7 @@ public class MainActivity extends Activity {
         });
         row.setOnLongClickListener(v -> {
             if (!selectedIds.remove(it.messageId)) selectedIds.add(it.messageId);
-            toast(selectedIds.size() + "টি বাছাই করা হয়েছে");
+            toast(selectedIds.size() + " selected");
             refreshCurrent();
             return true;
         });
@@ -1851,10 +2373,10 @@ public class MainActivity extends Activity {
     }
 
     private String iconFor(DriveItem it) {
-        if ("ছবি".equals(it.kind)) return "🖼️";
-        if ("ভিডিও".equals(it.kind)) return "🎬";
-        if ("অডিও".equals(it.kind)) return "🎵";
-        if ("নোট".equals(it.kind)) return "📝";
+        if ("Photos".equals(it.kind)) return "🖼️";
+        if ("Videos".equals(it.kind)) return "🎬";
+        if ("Audio".equals(it.kind)) return "🎵";
+        if ("Notes".equals(it.kind)) return "📝";
         String n = it.name == null ? "" : it.name.toLowerCase(Locale.US);
         if (n.endsWith(".pdf")) return "📕";
         if (n.endsWith(".zip") || n.endsWith(".rar") || n.endsWith(".7z")) return "🗜️";
@@ -1865,7 +2387,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------- search
 
     private void globalSearch(String query) {
-        if (query.isEmpty()) { toast("কী খুঁজবেন লিখুন"); return; }
+        if (query.isEmpty()) { toast("Type what to search for"); return; }
         LinearLayout col = new LinearLayout(this);
         col.addView(subHeader("🔍 “" + query + "”", () -> showTab("home")));
         LinearLayout box = new LinearLayout(this);
@@ -1880,11 +2402,11 @@ public class MainActivity extends Activity {
             if (it.name.toLowerCase(Locale.US).contains(q)
                     || (it.caption != null && it.caption.toLowerCase(Locale.US).contains(q))) local.add(it);
         }
-        box.addView(sectionHeader("☁️ ক্লাউড ফাইল", null, null));
+        box.addView(sectionHeader("☁️ Cloud files", null, null));
         LinearLayout cloudBox = new LinearLayout(this);
         cloudBox.setOrientation(LinearLayout.VERTICAL);
         box.addView(cloudBox);
-        fillItemList(cloudBox, local, "ক্লাউডে মিল পাওয়া যায়নি।");
+        fillItemList(cloudBox, local, "No matches found in the cloud.");
 
         box.addView(sectionHeader("👥 People", null, null));
         LinearLayout peopleBox = new LinearLayout(this);
@@ -1898,15 +2420,15 @@ public class MainActivity extends Activity {
                 if (c.chatTitle.toLowerCase(Locale.US).contains(q)) {
                     LinearLayout wrap = card();
                     wrap.setPadding(dp(6), dp(2), dp(6), dp(2));
-                    wrap.addView(menuRow("👤", c.chatTitle, "চ্যাটের মিডিয়া দেখুন", () -> openChatMedia(c)));
+                    wrap.addView(menuRow("👤", c.chatTitle, "View chat media", () -> openChatMedia(c)));
                     peopleBox.addView(wrap);
                     shown++;
                 }
             }
-            if (shown == 0) peopleBox.addView(emptyText("এই নামে কেউ পাওয়া যায়নি।"));
+            if (shown == 0) peopleBox.addView(emptyText("No one found with this name."));
         });
 
-        Button deep = smallButton("টেলিগ্রামে গভীরভাবে খুঁজুন");
+        Button deep = smallButton("Deep search in Telegram");
         LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
         dp2.topMargin = dp(16);
         deep.setLayoutParams(dp2);
@@ -1918,11 +2440,25 @@ public class MainActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView b = text("←", 26, BLUE, true);
-        b.setPadding(0, dp(4), dp(14), dp(4));
+        TextView b = text("←", 24, BLUE, true);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(round(chipColor(), 14));
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
+        pressable(b);
         b.setOnClickListener(v -> back.run());
         head.addView(b);
-        TextView t = text(title, 21, DARK, true);
+        String shown = title;
+        int sp = title.indexOf(' ');
+        if (sp > 0 && glyphKind(title.substring(0, sp)) != null) {
+            FrameLayout chip = iconChip(title.substring(0, sp), 38);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(38), dp(38));
+            clp.leftMargin = dp(10);
+            chip.setLayoutParams(clp);
+            head.addView(chip);
+            shown = title.substring(sp + 1);
+        }
+        TextView t = text(shown, 21, DARK, true);
+        t.setPadding(dp(10), 0, 0, 0);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
         head.addView(t);
@@ -1939,14 +2475,14 @@ public class MainActivity extends Activity {
         fn.offset = 0;
         fn.limit = 60;
         send(fn, o -> runOnUiThread(() -> {
-            if (isError(o)) { toast("খোঁজা যায়নি: " + errText(o)); return; }
+            if (isError(o)) { toast("Search failed: " + errText(o)); return; }
             TdApi.FoundChatMessages found = (TdApi.FoundChatMessages) o;
             List<DriveItem> items = new ArrayList<>();
             if (found.messages != null) for (TdApi.Message m : found.messages) {
                 DriveItem it = toItem(m);
                 if (it != null) items.add(it);
             }
-            fillItemList(box, items, "“" + query + "” দিয়ে কিছু পাওয়া যায়নি।");
+            fillItemList(box, items, "“" + query + "” no results found.");
         }));
     }
 
@@ -1955,44 +2491,44 @@ public class MainActivity extends Activity {
     private void showItemActions(DriveItem it) {
         if (it == null) return;
         List<String> options = new ArrayList<>();
-        if (it.fileId != 0) options.add("⬇️ ডাউনলোড করুন");
-        if (it.fileId != 0) options.add("▶️ ডাউনলোড করে খুলুন");
-        options.add(it.starred ? "☆ Star সরান" : "⭐ Star দিন");
-        options.add("📌 Offline Pin করুন");
-        options.add("✏️ নাম বদলান");
-        options.add("📁 ফোল্ডারে সরান");
-        options.add(it.vault ? "🔓 Vault থেকে বের করুন" : "🔐 Private Vault-এ রাখুন");
-        options.add("🕘 নতুন সংস্করণ আপলোড (Version)");
-        options.add("🕘 সংস্করণের ইতিহাস");
-        options.add("↪️ অন্য চ্যাটে পাঠান (Share)");
-        options.add("🔗 Share Link তৈরি করুন");
-        options.add("👁️ Preview দেখুন");
-        if (it.name.contains(".part")) options.add("🧩 অংশগুলো জোড়া দিয়ে ডাউনলোড");
-        if (it.name.endsWith(".tsenc")) options.add("🔓 Decrypt করে ডাউনলোড");
-        options.add("📋 নাম কপি করুন");
-        options.add(it.trash ? "🗑️ চিরতরে মুছে ফেলুন"
-                : useRecycleBin() ? "🗑️ Recycle Bin-এ পাঠান" : "🗑️ মুছে ফেলুন");
-        if (it.trash) options.add("↩️ Recycle Bin থেকে ফিরিয়ে আনুন");
+        if (it.fileId != 0) options.add("⬇️ Download");
+        if (it.fileId != 0) options.add("▶️ Download and open");
+        options.add(it.starred ? "☆ Remove star" : "⭐ Star");
+        options.add("📌 Offline Pin");
+        options.add("✏️ Rename");
+        options.add("📁 Move to folder");
+        options.add(it.vault ? "🔓 Remove from Vault" : "🔐 Move to Private Vault");
+        options.add("🕘 Upload a new version (Version)");
+        options.add("🕘 Version history");
+        options.add("↪️ Send to another chat (Share)");
+        options.add("🔗 Create Share Link");
+        options.add("👁️ View preview");
+        if (it.name.contains(".part")) options.add("🧩 Join parts and download");
+        if (it.name.endsWith(".tsenc")) options.add("🔓 Decrypt and download");
+        options.add("📋 Copy name");
+        options.add(it.trash ? "🗑️ Delete permanently"
+                : useRecycleBin() ? "🗑️ Move to Recycle Bin" : "🗑️ Delete");
+        if (it.trash) options.add("↩️ Restore from Recycle Bin");
         new AlertDialog.Builder(this).setTitle(it.name)
                 .setItems(options.toArray(new String[0]), (d, w) -> {
                     String c = options.get(w);
-                    if (c.contains("ডাউনলোড করে খুলুন")) downloadItem(it, true);
-                    else if (c.contains("ডাউনলোড করুন")) downloadItem(it, false);
+                    if (c.contains("Download and open")) downloadItem(it, true);
+                    else if (c.contains("Download")) downloadItem(it, false);
                     else if (c.contains("Star")) { it.starred = !it.starred; editCaption(it); refreshCurrent(); }
                     else if (c.contains("Offline Pin")) pinItem(it);
-                    else if (c.contains("নাম বদলান")) renameItem(it);
-                    else if (c.contains("ফোল্ডারে সরান")) moveItem(it);
-                    else if (c.contains("Vault")) { it.vault = !it.vault; editCaption(it); toast(it.vault ? "Vault-এ রাখা হয়েছে 🔐" : "Vault থেকে বের করা হয়েছে"); refreshCurrent(); }
-                    else if (c.contains("নতুন সংস্করণ")) { versionTarget = it; pickVersionFile(); }
-                    else if (c.contains("ইতিহাস")) showVersions(it);
+                    else if (c.contains("Rename")) renameItem(it);
+                    else if (c.contains("Move to folder")) moveItem(it);
+                    else if (c.contains("Vault")) { it.vault = !it.vault; editCaption(it); toast(it.vault ? "Moved to Vault 🔐" : "Removed from Vault"); refreshCurrent(); }
+                    else if (c.contains("new version")) { versionTarget = it; pickVersionFile(); }
+                    else if (c.contains("History")) showVersions(it);
                     else if (c.contains("Share Link")) shareLink(it);
-                    else if (c.contains("Share")) shareItem(it);
-                    else if (c.contains("ফিরিয়ে আনুন")) { it.trash = false; editCaption(it); toast("ফিরিয়ে আনা হয়েছে ↩️"); refreshCurrent(); }
-                    else if (c.contains("Preview")) previewItem(it);
-                    else if (c.contains("জোড়া")) downloadParts(it);
+                    else if (c.contains("(Share)")) shareItem(it);
+                    else if (c.contains("Restore")) { it.trash = false; editCaption(it); toast("Restored ↩️"); refreshCurrent(); }
+                    else if (c.contains("preview")) previewItem(it);
+                    else if (c.contains("Join")) downloadParts(it);
                     else if (c.contains("Decrypt")) decryptDownload(it);
-                    else if (c.contains("কপি")) copyText(it.name);
-                    else if (c.contains("মুছে")) confirmDelete(it);
+                    else if (c.contains("Copy")) copyText(it.name);
+                    else if (c.contains("Delete")) confirmDelete(it);
                 }).show();
     }
 
@@ -2012,7 +2548,7 @@ public class MainActivity extends Activity {
     }
 
     private void editCaption(DriveItem it) {
-        if ("নোট".equals(it.kind)) return;
+        if ("Notes".equals(it.kind)) return;
         long chatId = it.chatId != 0 ? it.chatId : savedChatId;
         TdApi.EditMessageCaption fn = new TdApi.EditMessageCaption();
         fn.chatId = chatId;
@@ -2020,43 +2556,43 @@ public class MainActivity extends Activity {
         fn.caption = new TdApi.FormattedText(buildCaption(it), new TdApi.TextEntity[0]);
         fn.showCaptionAboveMedia = false;
         send(fn, o -> runOnUiThread(() -> {
-            if (isError(o)) toast("সংরক্ষণ হয়নি: " + errText(o));
+            if (isError(o)) toast("Save failed: " + errText(o));
         }));
     }
 
     private void renameItem(DriveItem it) {
         EditText name = new EditText(this);
         name.setText(it.name);
-        new AlertDialog.Builder(this).setTitle("নতুন নাম").setView(name)
-                .setPositiveButton("সংরক্ষণ", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("New name").setView(name)
+                .setPositiveButton("Save", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (n.isEmpty()) return;
                     it.name = n;
                     editCaption(it);
                     refreshCurrent();
-                }).setNegativeButton("বাতিল", null).show();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void moveItem(DriveItem it) {
         List<Folder> fs = folders();
         List<String> names = new ArrayList<>();
-        names.add("📂 কোনো ফোল্ডার নয় (সাধারণ)");
+        names.add("📂 No folder (General)");
         for (Folder f : fs) if (f.chatId == 0) names.add("📁 " + f.name);
-        names.add("＋ নতুন ফোল্ডার");
-        new AlertDialog.Builder(this).setTitle("কোন ফোল্ডারে সরাবেন?")
+        names.add("＋ New folder");
+        new AlertDialog.Builder(this).setTitle("Move to which folder?")
                 .setItems(names.toArray(new String[0]), (d, w) -> {
                     String c = names.get(w);
-                    if (c.contains("নতুন")) { createFolderDialog(); return; }
+                    if (c.contains("New")) { createFolderDialog(); return; }
                     it.folder = c.startsWith("📁 ") ? c.substring(3) : "";
                     editCaption(it);
-                    toast("সরানো হয়েছে");
+                    toast("Moved");
                     refreshCurrent();
                 }).show();
     }
 
     private void pinItem(DriveItem it) {
-        if (it.fileId == 0) { toast("এই ফাইল পিন করা যাবে না"); return; }
-        toast("Offline Pin হচ্ছে…");
+        if (it.fileId == 0) { toast("This file can't be pinned"); return; }
+        toast("Pinning for offline use…");
         send(new TdApi.DownloadFile(it.fileId, 1, 0, 0, true), o -> {
             if (isError(o)) { runOnUiThread(() -> toast(errText(o))); return; }
             TdApi.File f = (TdApi.File) o;
@@ -2070,9 +2606,9 @@ public class MainActivity extends Activity {
                     Set<String> pins = new LinkedHashSet<>(prefs().getStringSet("pins", new LinkedHashSet<>()));
                     pins.add(it.messageId + "|" + it.name + "|" + dst.getAbsolutePath());
                     prefs().edit().putStringSet("pins", pins).apply();
-                    runOnUiThread(() -> toast("📌 Offline Pin হয়ে গেছে"));
+                    runOnUiThread(() -> toast("📌 Pinned offline"));
                 } catch (Exception e) {
-                    runOnUiThread(() -> toast("Pin ব্যর্থ: " + e.getMessage()));
+                    runOnUiThread(() -> toast("Pin failed: " + e.getMessage()));
                 }
             }).start();
         });
@@ -2082,21 +2618,21 @@ public class MainActivity extends Activity {
         List<DriveItem> versions = new ArrayList<>();
         for (DriveItem x : allItems) if (x.name.equals(it.name)) versions.add(x);
         LinearLayout col = new LinearLayout(this);
-        col.addView(subHeader("🕘 সংস্করণ: " + it.name, () -> showTab(currentTab)));
+        col.addView(subHeader("🕘 Version: " + it.name, () -> showTab(currentTab)));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         col.addView(box);
-        fillItemList(box, versions, "একটাই সংস্করণ আছে।");
+        fillItemList(box, versions, "There's only one version.");
         showSubScreen(scrollPage(col), () -> showTab(currentTab));
     }
 
     private void shareItem(DriveItem it) {
-        toast("চ্যাটের তালিকা আসছে…");
+        toast("Loading chat list…");
         loadChats("all", chats -> {
-            if (chats.isEmpty()) { toast("কোনো চ্যাট পাওয়া যায়নি"); return; }
+            if (chats.isEmpty()) { toast("No chats found"); return; }
             String[] names = new String[chats.size()];
             for (int i = 0; i < chats.size(); i++) names[i] = chats.get(i).chatTitle;
-            new AlertDialog.Builder(this).setTitle("কোথায় পাঠাবেন?")
+            new AlertDialog.Builder(this).setTitle("Where to send?")
                     .setItems(names, (d, w) -> {
                         TdApi.ForwardMessages fn = new TdApi.ForwardMessages();
                         fn.chatId = chats.get(w).chatId;
@@ -2105,9 +2641,9 @@ public class MainActivity extends Activity {
                         fn.sendCopy = false;
                         fn.removeCaption = false;
                         send(fn, o -> runOnUiThread(() ->
-                                toast(isError(o) ? "পাঠানো যায়নি: " + errText(o)
-                                        : "পাঠানো হয়েছে: " + chats.get(w).chatTitle)));
-                    }).setNegativeButton("বাতিল", null).show();
+                                toast(isError(o) ? "Could not send: " + errText(o)
+                                        : "Sent: " + chats.get(w).chatTitle)));
+                    }).setNegativeButton("Cancel", null).show();
         });
     }
 
@@ -2125,7 +2661,7 @@ public class MainActivity extends Activity {
                             TdApi.Chat chat = (TdApi.Chat) o2;
                             boolean priv = chat.type instanceof TdApi.ChatTypePrivate;
                             if ("all".equals(kind) || ("private".equals(kind) && priv && chat.id != savedChatId)) {
-                                Folder f = new Folder(chat.title == null ? "চ্যাট" : chat.title, BLUE);
+                                Folder f = new Folder(chat.title == null ? "Chat" : chat.title, BLUE);
                                 f.chatId = chat.id; f.chatTitle = f.name;
                                 found.add(f);
                             }
@@ -2142,7 +2678,7 @@ public class MainActivity extends Activity {
                 (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (cm != null) {
             cm.setPrimaryClip(ClipData.newPlainText("TeleSpace", s));
-            toast("কপি হয়েছে");
+            toast("Copied");
         }
     }
 
@@ -2151,14 +2687,14 @@ public class MainActivity extends Activity {
             Runnable move = () -> {
                 it.trash = true;
                 editCaption(it);
-                toast("Recycle Bin-এ পাঠানো হয়েছে 🗑️");
+                toast("Moved to Recycle Bin 🗑️");
                 refreshCurrent();
             };
             if (!confirmDeleteOn()) { move.run(); return; }
-            new AlertDialog.Builder(this).setTitle("Recycle Bin-এ পাঠাবেন?")
-                    .setMessage("“" + it.name + "” Recycle Bin-এ যাবে — চাইলে পরে ফিরিয়ে আনতে পারবেন।")
-                    .setPositiveButton("পাঠান", (d, w) -> move.run())
-                    .setNegativeButton("বাতিল", null).show();
+            new AlertDialog.Builder(this).setTitle("Move to Recycle Bin?")
+                    .setMessage("“" + it.name + "” will go to Recycle Bin — you can restore it later if you want.")
+                    .setPositiveButton("Send", (d, w) -> move.run())
+                    .setNegativeButton("Cancel", null).show();
             return;
         }
         Runnable delete = () -> {
@@ -2167,24 +2703,24 @@ public class MainActivity extends Activity {
             fn.messageIds = new long[]{it.messageId};
             fn.revoke = true;
             send(fn, o -> runOnUiThread(() -> {
-                if (isError(o)) toast("মোছা যায়নি: " + errText(o));
+                if (isError(o)) toast("Delete failed: " + errText(o));
                 else {
                     allItems.remove(it); folderItems.remove(it);
-                    toast("মুছে ফেলা হয়েছে");
+                    toast("Deleted");
                     refreshCurrent();
                 }
             }));
         };
         if (!confirmDeleteOn()) { delete.run(); return; }
-        new AlertDialog.Builder(this).setTitle("মুছে ফেলবেন?")
-                .setMessage("“" + it.name + "” টেলিগ্রাম থেকেও চিরতরে মুছে যাবে।")
-                .setPositiveButton("মুছে ফেলুন", (d, w) -> delete.run())
-                .setNegativeButton("বাতিল", null).show();
+        new AlertDialog.Builder(this).setTitle("Delete?")
+                .setMessage("“" + it.name + "” will also be permanently deleted from Telegram.")
+                .setPositiveButton("Delete", (d, w) -> delete.run())
+                .setNegativeButton("Cancel", null).show();
     }
 
     /** Real Telegram message link for a file, copied + offered to share. */
     private void shareLink(DriveItem it) {
-        toast("Share Link তৈরি হচ্ছে…");
+        toast("Creating Share Link…");
         TdApi.GetMessageLink fn = new TdApi.GetMessageLink();
         fn.chatId = it.chatId != 0 ? it.chatId : savedChatId;
         fn.messageId = it.messageId;
@@ -2199,13 +2735,13 @@ public class MainActivity extends Activity {
                 share.setType("text/plain");
                 share.putExtra(Intent.EXTRA_TEXT, it.name + "\n" + link);
                 try {
-                    startActivity(Intent.createChooser(share, "Share Link পাঠান"));
+                    startActivity(Intent.createChooser(share, "Send Share Link"));
                 } catch (Exception e) {
-                    toast("লিংক কপি হয়েছে: " + link);
+                    toast("Link copied: " + link);
                 }
             } else {
-                toast("লিংক তৈরি হয়নি: " + errText(o)
-                        + " — ফাইলটি চ্যানেল/গ্রুপ ফোল্ডারে রাখলে সবার জন্য লিংক হবে।");
+                toast("Couldn't create link: " + errText(o)
+                        + " — put the file in a channel/group folder to get a link for everyone.");
             }
         }));
     }
@@ -2214,16 +2750,16 @@ public class MainActivity extends Activity {
     private void openShareLinkPicker() {
         LinearLayout col = new LinearLayout(this);
         col.addView(subHeader("🔗 Share Link", this::openSettings));
-        col.addView(text("যে ফাইলের লিংক বানাতে চান সেটিতে ট্যাপ করুন। লিংকটি কপি হয়ে যাবে "
-                + "এবং শেয়ার করার অপশন আসবে। চ্যানেল/গ্রুপ ফোল্ডারের ফাইলের লিংক সবাই খুলতে পারবে; "
-                + "নিজের Saved Messages-এর লিংক শুধু আপনার অ্যাকাউন্টেই খুলবে।", 13, MUTED, false));
+        col.addView(text("Tap the file you want to create a link for. The link will be copied "
+                + "and share options will appear. Anyone can open links to files in channel/group folders; "
+                + "A link to your own Saved Messages will only open in your account.", 13, MUTED, false));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         col.addView(box);
         List<DriveItem> items = new ArrayList<>();
         for (DriveItem it : allItems) if (!it.vault && !it.trash && it.fileId != 0) items.add(it);
         if (items.isEmpty()) {
-            box.addView(emptyText("ক্লাউডে এখনো কোনো ফাইল নেই।"));
+            box.addView(emptyText("No files in the cloud yet."));
         } else {
             for (DriveItem it : items) {
                 LinearLayout wrap = card();
@@ -2238,20 +2774,20 @@ public class MainActivity extends Activity {
     }
 
     private void downloadItem(DriveItem it, boolean openAfter) {
-        toast("ডাউনলোড হচ্ছে: " + it.name);
+        toast("Downloading: " + it.name);
         send(new TdApi.DownloadFile(it.fileId, 1, 0, 0, true), o -> {
-            if (isError(o)) { runOnUiThread(() -> toast("ডাউনলোড ব্যর্থ: " + errText(o))); return; }
+            if (isError(o)) { runOnUiThread(() -> toast("Download failed: " + errText(o))); return; }
             TdApi.File f = (TdApi.File) o;
             new Thread(() -> {
                 try {
-                    if (f.local == null || f.local.path == null) throw new IllegalStateException("ফাইল পাওয়া যায়নি");
+                    if (f.local == null || f.local.path == null) throw new IllegalStateException("File not found");
                     Uri saved = saveToDownloads(new File(f.local.path), sanitize(it.name), it.mime);
                     runOnUiThread(() -> {
-                        toast("ডাউনলোড হয়েছে: Downloads/TeleSpace/" + it.name);
+                        toast("Downloaded: Downloads/TeleSpace/" + it.name);
                         if (openAfter && saved != null) openUri(saved, it.mime);
                     });
                 } catch (Exception e) {
-                    runOnUiThread(() -> toast("সংরক্ষণ ব্যর্থ: " + e.getMessage()));
+                    runOnUiThread(() -> toast("Save failed: " + e.getMessage()));
                 }
             }).start();
         });
@@ -2265,10 +2801,10 @@ public class MainActivity extends Activity {
             values.put(MediaStore.Downloads.MIME_TYPE, type);
             values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/TeleSpace");
             Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (uri == null) throw new IllegalStateException("Downloads-এ রাখা যায়নি");
+            if (uri == null) throw new IllegalStateException("Couldn't save to Downloads");
             try (InputStream in = new FileInputStream(src);
                  OutputStream out = getContentResolver().openOutputStream(uri)) {
-                if (out == null) throw new IllegalStateException("Downloads-এ রাখা যায়নি");
+                if (out == null) throw new IllegalStateException("Couldn't save to Downloads");
                 byte[] buf = new byte[65536]; int n;
                 while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
             }
@@ -2297,7 +2833,7 @@ public class MainActivity extends Activity {
             intent.setDataAndType(uri, mime == null || mime.isEmpty() ? "*/*" : mime);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(intent);
-        } catch (Exception e) { toast("খোলার মতো অ্যাপ পাওয়া যায়নি"); }
+        } catch (Exception e) { toast("No app found to open this"); }
     }
 
     private void openLocalFile(File f) {
@@ -2307,7 +2843,7 @@ public class MainActivity extends Activity {
                     this, getPackageName() + ".files", f);
             openUri(uri, mime);
         } catch (Exception e) {
-            toast("খোলা যায়নি: " + e.getMessage());
+            toast("Couldn't open: " + e.getMessage());
         }
     }
 
@@ -2339,7 +2875,7 @@ public class MainActivity extends Activity {
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         try { startActivityForResult(intent, REQ_PICK_FILES); }
-        catch (Exception e) { toast("ফাইল বাছাই করা যায়নি"); }
+        catch (Exception e) { toast("Could not select file"); }
     }
 
     private void pickVersionFile() {
@@ -2347,7 +2883,7 @@ public class MainActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         try { startActivityForResult(intent, REQ_VERSION_FILE); }
-        catch (Exception e) { toast("ফাইল বাছাই করা যায়নি"); }
+        catch (Exception e) { toast("Could not select file"); }
     }
 
     @Override
@@ -2362,11 +2898,11 @@ public class MainActivity extends Activity {
             } else if (data.getData() != null) uris.add(data.getData());
             if (uris.isEmpty()) return;
             Folder folder = uploadFolder;
-            toast(uris.size() + "টি ফাইল আপলোড হচ্ছে…");
+            toast(uris.size() + " files uploading…");
             new Thread(() -> { for (Uri uri : uris) uploadUri(uri, folder, null); }).start();
         } else if (requestCode == REQ_VERSION_FILE && data.getData() != null) {
             DriveItem target = versionTarget;
-            toast("নতুন সংস্করণ আপলোড হচ্ছে…");
+            toast("Uploading new version…");
             new Thread(() -> uploadUri(data.getData(),
                     target != null && target.folder != null && !target.folder.isEmpty()
                             ? folderByName(target.folder) : null,
@@ -2378,7 +2914,7 @@ public class MainActivity extends Activity {
                         Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception ignored) { }
             prefs().edit().putString("autobackup_tree", tree.toString()).apply();
-            toast("অটো ব্যাকআপ ফোল্ডার সেট হয়েছে ✓");
+            toast("Auto backup folder set ✓");
             scheduleAutoBackup();
             openAutoBackup();
         } else if (requestCode == REQ_ZIP_PICK && data.getData() != null) {
@@ -2399,20 +2935,20 @@ public class MainActivity extends Activity {
             File tmp = new File(dir, System.currentTimeMillis() + "-" + sanitize(name));
             try (InputStream in = getContentResolver().openInputStream(uri);
                  OutputStream out = new FileOutputStream(tmp)) {
-                if (in == null) throw new IllegalStateException("ফাইল পড়া যায়নি");
+                if (in == null) throw new IllegalStateException("Could not read file");
                 byte[] buf = new byte[65536]; int n;
                 while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
             }
             uploadLocalFile(tmp, name, mime, folder, false);
         } catch (Exception e) {
-            runOnUiThread(() -> toast("আপলোড ব্যর্থ: " + e.getMessage()));
+            runOnUiThread(() -> toast("Upload failed: " + e.getMessage()));
         }
     }
 
     private boolean uploadLocalFile(File file, String name, String mime, Folder folder, boolean quiet) {
         if (prefs().getBoolean("wifi_only_upload", false) && !onWifi()) {
             if (!quiet) runOnUiThread(() -> toast(
-                    "Upload on WiFi Only চালু আছে — Wi-Fi-তে যুক্ত হলে আপলোড হবে 📶"));
+                    "Upload on WiFi Only is on — uploads will start when connected to Wi-Fi 📶"));
             return false;
         }
         long limit = me != null && me.isPremium ? 4_000_000_000L : 2_000_000_000L;
@@ -2422,7 +2958,7 @@ public class MainActivity extends Activity {
             Set<String> hashes = new LinkedHashSet<>(
                     prefs().getStringSet("uploaded_hashes", new LinkedHashSet<>()));
             if (hashes.contains(hash)) {
-                if (!quiet) runOnUiThread(() -> toast("এই ফাইলটি আগেই ক্লাউডে আছে — আবার আপলোড হয়নি ✓"));
+                if (!quiet) runOnUiThread(() -> toast("This file is already in the cloud — it wasn't uploaded again ✓"));
                 return false;
             }
             hashes.add(hash);
@@ -2469,8 +3005,8 @@ public class MainActivity extends Activity {
             if (isError(o) && !quiet) runOnUiThread(() -> {
                 String err = errText(o);
                 toast(err.contains("FLOOD") || err.contains("Too Many")
-                        ? "টেলিগ্রাম একটু অপেক্ষা করতে বলছে — কিছুক্ষণ পরে আবার চেষ্টা হবে"
-                        : "আপলোড ব্যর্থ: " + err);
+                        ? "Telegram asked to wait a bit — will try again shortly"
+                        : "Upload failed: " + err);
             });
         });
         return true;
@@ -2499,53 +3035,53 @@ public class MainActivity extends Activity {
         it.date = m.date;
         it.chatId = m.chatId;
         it.sending = m.sendingState instanceof TdApi.MessageSendingStatePending;
-        it.name = "ফাইল";
-        it.kind = "ফাইল";
+        it.name = "File";
+        it.kind = "File";
         it.mime = "";
         TdApi.MessageContent c = m.content;
         if (c instanceof TdApi.MessageDocument) {
             TdApi.Document d = ((TdApi.MessageDocument) c).document;
-            it.name = d.fileName == null || d.fileName.isEmpty() ? "ডকুমেন্ট" : d.fileName;
+            it.name = d.fileName == null || d.fileName.isEmpty() ? "Documents" : d.fileName;
             it.mime = d.mimeType == null ? "" : d.mimeType;
             it.kind = kindOf(it.mime, it.name);
             if (d.document != null) { it.fileId = d.document.id; it.size = fileSize(d.document); }
             it.caption = captionText(((TdApi.MessageDocument) c).caption);
         } else if (c instanceof TdApi.MessagePhoto) {
             TdApi.Photo p = ((TdApi.MessagePhoto) c).photo;
-            it.kind = "ছবি";
+            it.kind = "Photos";
             it.mime = "image/jpeg";
             it.caption = captionText(((TdApi.MessagePhoto) c).caption);
-            it.name = nameFromCaption(it.caption, "ছবি-" + m.id + ".jpg");
+            it.name = nameFromCaption(it.caption, "photo-" + m.id + ".jpg");
             if (p.sizes != null && p.sizes.length > 0) {
                 TdApi.PhotoSize best = p.sizes[p.sizes.length - 1];
                 if (best.photo != null) { it.fileId = best.photo.id; it.size = fileSize(best.photo); }
             }
         } else if (c instanceof TdApi.MessageVideo) {
             TdApi.Video v = ((TdApi.MessageVideo) c).video;
-            it.kind = "ভিডিও";
-            it.name = v.fileName == null || v.fileName.isEmpty() ? "ভিডিও-" + m.id + ".mp4" : v.fileName;
+            it.kind = "Videos";
+            it.name = v.fileName == null || v.fileName.isEmpty() ? "Video-" + m.id + ".mp4" : v.fileName;
             it.mime = v.mimeType == null ? "video/mp4" : v.mimeType;
             it.caption = captionText(((TdApi.MessageVideo) c).caption);
             if (v.video != null) { it.fileId = v.video.id; it.size = fileSize(v.video); }
         } else if (c instanceof TdApi.MessageAudio) {
             TdApi.Audio a = ((TdApi.MessageAudio) c).audio;
-            it.kind = "অডিও";
+            it.kind = "Audio";
             it.name = a.fileName == null || a.fileName.isEmpty()
-                    ? (a.title == null || a.title.isEmpty() ? "অডিও-" + m.id : a.title) : a.fileName;
+                    ? (a.title == null || a.title.isEmpty() ? "Audio-" + m.id : a.title) : a.fileName;
             it.mime = a.mimeType == null ? "audio/mpeg" : a.mimeType;
             it.caption = captionText(((TdApi.MessageAudio) c).caption);
             if (a.audio != null) { it.fileId = a.audio.id; it.size = fileSize(a.audio); }
         } else if (c instanceof TdApi.MessageVoiceNote) {
-            it.kind = "অডিও";
-            it.name = "ভয়েস নোট-" + m.id + ".ogg";
+            it.kind = "Audio";
+            it.name = "Voice note-" + m.id + ".ogg";
             it.mime = "audio/ogg";
             TdApi.VoiceNote vn = ((TdApi.MessageVoiceNote) c).voiceNote;
             if (vn != null && vn.voice != null) { it.fileId = vn.voice.id; it.size = fileSize(vn.voice); }
         } else if (c instanceof TdApi.MessageText) {
-            it.kind = "নোট";
+            it.kind = "Notes";
             String t = captionText(((TdApi.MessageText) c).text);
             it.caption = t;
-            it.name = t == null || t.isEmpty() ? "নোট" : t;
+            it.name = t == null || t.isEmpty() ? "Notes" : t;
         } else {
             return null;
         }
@@ -2585,10 +3121,10 @@ public class MainActivity extends Activity {
     private String kindOf(String mime, String name) {
         String m = mime == null ? "" : mime.toLowerCase(Locale.US);
         String n = name == null ? "" : name.toLowerCase(Locale.US);
-        if (m.startsWith("image/") || n.endsWith(".jpg") || n.endsWith(".png") || n.endsWith(".webp")) return "ছবি";
-        if (m.startsWith("video/") || n.endsWith(".mp4") || n.endsWith(".mkv")) return "ভিডিও";
-        if (m.startsWith("audio/") || n.endsWith(".mp3") || n.endsWith(".ogg")) return "অডিও";
-        return "ডকুমেন্ট";
+        if (m.startsWith("image/") || n.endsWith(".jpg") || n.endsWith(".png") || n.endsWith(".webp")) return "Photos";
+        if (m.startsWith("video/") || n.endsWith(".mp4") || n.endsWith(".mkv")) return "Videos";
+        if (m.startsWith("audio/") || n.endsWith(".mp3") || n.endsWith(".ogg")) return "Audio";
+        return "Documents";
     }
 
     private void addItem(DriveItem it, boolean front) {
@@ -2611,7 +3147,7 @@ public class MainActivity extends Activity {
         long from = first ? 0 : oldestMessageId;
         send(new TdApi.GetChatHistory(savedChatId, from, 0, 60, false), o -> runOnUiThread(() -> {
             loadingFiles = false;
-            if (isError(o)) { toast("ফাইল লোড হয়নি: " + errText(o)); return; }
+            if (isError(o)) { toast("Couldn't load file: " + errText(o)); return; }
             TdApi.Messages msgs = (TdApi.Messages) o;
             if (first) { allItems.clear(); oldestMessageId = 0; }
             if (msgs.messages != null) {
@@ -2625,7 +3161,7 @@ public class MainActivity extends Activity {
                 indexRebuilding = false;
                 int n = 0;
                 for (DriveItem it : allItems) if (!it.trash) n++;
-                toast("File Index তৈরি হয়েছে ✓ " + n + "টি ফাইল");
+                toast("File Index created ✓ " + n + " files");
             }
             if (homeShown && backAction == null) showTab(currentTab);
         }));
@@ -2675,11 +3211,7 @@ public class MainActivity extends Activity {
         row.setLayoutParams(new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         row.setPadding(dp(4), dp(11), dp(4), dp(11));
-        TextView ic = text(icon, 22, BLUE, false);
-        ic.setGravity(Gravity.CENTER);
-        ic.setBackground(round(Color.parseColor(darkTheme ? "#1D3A52" : "#E8F5FE"), 14));
-        ic.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
-        row.addView(ic);
+        row.addView(iconChip(icon, 48));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
@@ -2696,6 +3228,7 @@ public class MainActivity extends Activity {
             if (onChange != null) onChange.accept(checked);
         });
         row.addView(sw);
+        pressable(row);
         row.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
         return row;
     }
@@ -2728,7 +3261,7 @@ public class MainActivity extends Activity {
         htp.leftMargin = dp(14);
         headTexts.setLayoutParams(htp);
         headTexts.addView(text("TeleSpace Cloud", 20, DARK, true));
-        headTexts.addView(text("Version 1.1  •  TeleSpace Cloud",
+        headTexts.addView(text("Version 1.2  •  TeleSpace Cloud",
                 13, MUTED, false));
         head.addView(headTexts);
         col.addView(head);
@@ -2740,7 +3273,7 @@ public class MainActivity extends Activity {
                 themeModeLabel() + " — Light / Dark / System", () -> {
                     String[] modes = {"☀️ Light", "🌙 Dark", "📱 System"};
                     String[] values = {"light", "dark", "system"};
-                    new AlertDialog.Builder(this).setTitle("Theme বেছে নিন")
+                    new AlertDialog.Builder(this).setTitle("Choose theme")
                             .setItems(modes, (d, w) -> {
                                 prefs().edit().putString("theme_mode", values[w])
                                         .putBoolean("dark", "dark".equals(values[w])).apply();
@@ -2752,8 +3285,8 @@ public class MainActivity extends Activity {
         appearance.addView(divider());
         appearance.addView(toggleRow("🎨", "Dynamic Colors",
                 Build.VERSION.SDK_INT >= 31
-                        ? "ফোনের ওয়ালপেপারের রঙ অ্যাপে ব্যবহার হবে"
-                        : "এই ফোনে Android 12+ লাগবে",
+                        ? "Use your phone's wallpaper colors in the app"
+                        : "This phone needs Android 12+",
                 "dynamic_colors", false, checked -> {
                     applyTheme();
                     buildShell();
@@ -2761,31 +3294,31 @@ public class MainActivity extends Activity {
                 }));
         appearance.addView(divider());
         appearance.addView(toggleRow("✨", "Animations",
-                "স্ক্রিন বদল ও ট্যাবে মসৃণ অ্যানিমেশন",
+                "Smooth animations for screen changes and tabs",
                 "animations", true, checked ->
-                        toast(checked ? "Animations চালু ✨" : "Animations বন্ধ")));
+                        toast(checked ? "Animations on ✨" : "Animations off")));
         col.addView(appearance);
 
         // File Management
         col.addView(sectionHeader("🗂️ File Management", null, null));
         LinearLayout files = settingsCard();
         files.addView(toggleRow("👁️", "Show Hidden Files",
-                "Internal Storage-এ লুকানো ফাইল দেখাবে",
+                "Hidden files will show in Internal Storage",
                 "show_hidden_files", false, checked -> showHidden = checked));
         files.addView(divider());
         files.addView(toggleRow("🏷️", "Show File Extensions",
-                "ফাইলের নামের শেষে .jpg, .pdf ইত্যাদি দেখাবে",
+                "Show .jpg, .pdf, etc. at the end of file names",
                 "show_extensions", true, null));
         files.addView(divider());
         files.addView(toggleRow("🗑️", "Use Recycle Bin",
-                "মোছা ফাইল আগে Recycle Bin-এ যাবে, ফিরিয়ে আনা যাবে",
+                "Deleted files go to the Recycle Bin first and can be restored",
                 "use_recycle_bin", true, null));
         files.addView(divider());
         files.addView(toggleRow("❓", "Confirm Before Deleting",
-                "মোছার আগে জিজ্ঞেস করে নেবে",
+                "Ask before deleting",
                 "confirm_delete", true, null));
         files.addView(divider());
-        files.addView(menuRow("♻️", "Recycle Bin", "মোছা ফাইল দেখুন ও ফিরিয়ে আনুন",
+        files.addView(menuRow("♻️", "Recycle Bin", "View and restore deleted files",
                 this::openRecycleBin));
         col.addView(files);
 
@@ -2794,16 +3327,16 @@ public class MainActivity extends Activity {
         LinearLayout security = settingsCard();
         security.addView(menuRow("🔒", "App Lock",
                 prefs().getBoolean("applock", false)
-                        ? "চালু আছে — PIN/ফিঙ্গারপ্রিন্ট" : "PIN দিয়ে অ্যাপ লক করুন",
+                        ? "On — PIN/fingerprint" : "Lock the app with a PIN",
                 this::toggleAppLock));
         security.addView(divider());
         security.addView(menuRow("🛡️", "Private Vault",
                 prefs().contains("vault_pin")
-                        ? "PIN দিয়ে খুলুন — গোপন ফাইল এখানে" : "প্রথমবার PIN সেট করুন",
+                        ? "Unlock with PIN — your private files are here" : "Set PIN for the first time",
                 this::openVault));
         security.addView(divider());
         security.addView(toggleRow("🚫", "Screenshot Block",
-                "অ্যাপে স্ক্রিনশট নেওয়া যাবে না",
+                "Screenshots are blocked in the app",
                 "screenshot_block", false, checked -> {
                     if (checked) getWindow().addFlags(
                             android.view.WindowManager.LayoutParams.FLAG_SECURE);
@@ -2816,7 +3349,7 @@ public class MainActivity extends Activity {
         col.addView(sectionHeader("🔗 Sharing", null, null));
         LinearLayout sharing = settingsCard();
         sharing.addView(menuRow("🔗", "Share Link",
-                "ক্লাউড ফাইলের টেলিগ্রাম লিংক তৈরি করে শেয়ার করুন",
+                "Create and share a Telegram link for a cloud file",
                 this::openShareLinkPicker));
         col.addView(sharing);
 
@@ -2824,13 +3357,13 @@ public class MainActivity extends Activity {
         col.addView(sectionHeader("📶 Transfer", null, null));
         LinearLayout transfer = settingsCard();
         transfer.addView(toggleRow("📶", "Upload on WiFi Only",
-                "শুধু Wi-Fi থাকলেই আপলোড হবে, মোবাইল ডেটা বাঁচবে",
+                "Uploads only on Wi-Fi, saving mobile data",
                 "wifi_only_upload", false, checked -> {
                     prefs().edit().putBoolean("autobackup_wifi", checked).apply();
                     scheduleAutoBackup();
                 }));
         transfer.addView(divider());
-        transfer.addView(menuRow("🔁", "Transfer Queue", "আপলোড/ডাউনলোডের অবস্থা",
+        transfer.addView(menuRow("🔁", "Transfer Queue", "Upload/download status",
                 this::openTransfers));
         col.addView(transfer);
 
@@ -2839,8 +3372,8 @@ public class MainActivity extends Activity {
         LinearLayout sync = settingsCard();
         String tree = prefs().getString("autobackup_tree", "");
         sync.addView(menuRow("📁", "Sync a Folder / Folders to Sync",
-                tree.isEmpty() ? "একটি ফোল্ডার বেছে নিন — নতুন ফাইল নিজে নিজে ক্লাউডে যাবে"
-                        : "ফোল্ডার সেট আছে ✓ প্রতি ~৬ ঘণ্টায় সিঙ্ক হয়",
+                tree.isEmpty() ? "Choose a folder — new files will go to the cloud automatically"
+                        : "Folder is set ✓ Syncs every ~6 hours",
                 this::openAutoBackup));
         col.addView(sync);
 
@@ -2848,8 +3381,8 @@ public class MainActivity extends Activity {
         col.addView(sectionHeader("💾 Storage", null, null));
         LinearLayout storage = settingsCard();
         storage.addView(menuRow("🧹", "Clear Download Cache",
-                "ডাউনলোড ক্যাশে এখন " + humanSize(downloadCacheSize())
-                        + " — ক্লাউডের ফাইল মুছবে না",
+                "Download cache is now " + humanSize(downloadCacheSize())
+                        + " — won't delete cloud files",
                 this::confirmClearDownloadCache));
         col.addView(storage);
 
@@ -2857,20 +3390,20 @@ public class MainActivity extends Activity {
         col.addView(sectionHeader("🛠️ Advanced", null, null));
         LinearLayout advanced = settingsCard();
         advanced.addView(menuRow("🔄", "Rebuild File Index",
-                "ক্লাউডের ফাইলের তালিকা নতুন করে তৈরি করুন",
+                "Rebuild the cloud file list",
                 this::rebuildFileIndex));
         col.addView(advanced);
 
         // About / support
         col.addView(sectionHeader("ℹ️ About", null, null));
         LinearLayout about = settingsCard();
-        about.addView(menuRow("📜", "Privacy Policy", "আপনার তথ্য কীভাবে থাকে",
+        about.addView(menuRow("📜", "Privacy Policy", "How your data is handled",
                 this::openPrivacyPolicy));
         about.addView(divider());
         about.addView(menuRow("✉️", "Contact Support", "mdkholil500a@gmail.com",
                 this::openContactSupport));
         about.addView(divider());
-        about.addView(menuRow("☁️", "About TeleSpace Cloud", "Version 1.1",
+        about.addView(menuRow("☁️", "About TeleSpace Cloud", "Version 1.2",
                 this::openAbout));
         col.addView(about);
 
@@ -2878,11 +3411,11 @@ public class MainActivity extends Activity {
         col.addView(sectionHeader("👤 Account", null, null));
         LinearLayout account = settingsCard();
         account.addView(menuRow("🚪", "Log Out",
-                "ফাইল টেলিগ্রামেই থাকবে, আবার লগইন করলেই ফিরে পাবেন",
+                "Your files will stay in Telegram; just log in again to get them back",
                 this::confirmLogout));
         col.addView(account);
 
-        TextView footer = text("TeleSpace Cloud  •  Version 1.1", 12, MUTED, false);
+        TextView footer = text("TeleSpace Cloud  •  Version 1.2", 12, MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(22), 0, 0);
         col.addView(footer);
@@ -2908,19 +3441,19 @@ public class MainActivity extends Activity {
 
     private void confirmClearDownloadCache() {
         long size = downloadCacheSize();
-        new AlertDialog.Builder(this).setTitle("Download Cache পরিষ্কার করবেন?")
-                .setMessage(humanSize(size) + " ক্যাশে মুছে যাবে। ক্লাউডের ফাইল ও "
-                        + "Downloads-এ সেভ করা ফাইল মুছবে না।")
-                .setPositiveButton("পরিষ্কার করুন", (d, w) -> new Thread(() -> {
+        new AlertDialog.Builder(this).setTitle("Clear Download Cache?")
+                .setMessage(humanSize(size) + " cache will be cleared. Cloud files and "
+                        + "Files saved to Downloads won't be deleted.")
+                .setPositiveButton("Clear", (d, w) -> new Thread(() -> {
                     long freed = downloadCacheSize();
                     deleteChildren(getCacheDir());
                     deleteChildren(getExternalCacheDir());
                     runOnUiThread(() -> {
-                        toast("Cache পরিষ্কার হয়েছে ✓ " + humanSize(freed) + " জায়গা খালি");
+                        toast("Cache cleared ✓ " + humanSize(freed) + " space free");
                         openSettings();
                     });
                 }).start())
-                .setNegativeButton("বাতিল", null).show();
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void deleteChildren(File dir) {
@@ -2930,12 +3463,12 @@ public class MainActivity extends Activity {
     }
 
     private void rebuildFileIndex() {
-        if (savedChatId == 0) { toast("আগে লগইন সম্পূর্ণ হোক"); return; }
+        if (savedChatId == 0) { toast("Complete login first"); return; }
         indexRebuilding = true;
         loadingFiles = false;
         allItems.clear();
         oldestMessageId = 0;
-        toast("File Index নতুন করে তৈরি হচ্ছে…");
+        toast("Rebuilding File Index…");
         loadFiles(true);
     }
 
@@ -2953,32 +3486,32 @@ public class MainActivity extends Activity {
     private void openPrivacyPolicy() {
         openInfoScreen("📜 Privacy Policy",
                 "TeleSpace Cloud — Privacy Policy\n\n"
-                + "• আপনার সব ফাইল আপনার নিজের টেলিগ্রাম অ্যাকাউন্টেই (Saved Messages, "
-                + "অথবা আপনার বেছে নেওয়া গ্রুপ/চ্যানেল ফোল্ডারে) থাকে। TeleSpace-এর "
-                + "নিজস্ব কোনো সার্ভারে ফাইল আপলোড হয় না।\n\n"
-                + "• লগইন সরাসরি টেলিগ্রামের সঙ্গে হয় — দেশের কোডসহ ফোন নাম্বার ও "
-                + "টেলিগ্রামে আসা কোড দিয়ে। আপনার পাসওয়ার্ড বা কোড অ্যাপের বাইরে "
-                + "কোথাও পাঠানো হয় না।\n\n"
-                + "• ফোনের ফাইল ব্রাউজ, ব্যাকআপ ও আপলোডের জন্যই স্টোরেজ অনুমতি "
-                + "চাওয়া হয়। অনুমতি না দিলে ওই কাজগুলো চলবে না, বাকি অ্যাপ চলবে।\n\n"
-                + "• Private Vault ও App Lock-এর PIN শুধু এই ফোনেই থাকে।\n\n"
-                + "• কোনো বিজ্ঞাপন বা ট্র্যাকিং নেই।\n\n"
-                + "প্রশ্ন থাকলে: mdkholil500a@gmail.com");
+                + "• All your files stay in your own Telegram account (Saved Messages, "
+                + "or in your chosen group/channel folder). TeleSpace's "
+                + "Files are not uploaded to any of our own servers.\n\n"
+                + "• Login happens directly with Telegram — your phone number with country code and "
+                + "with the code sent to Telegram. Your password or code outside the app "
+                + "is not sent anywhere.\n\n"
+                + "• Storage permission is only for browsing, backing up, and uploading phone files "
+                + "is requested. Without permission, those features won't work, but the rest of the app will.\n\n"
+                + "• Private Vault and App Lock PINs stay only on this phone.\n\n"
+                + "• No ads or tracking.\n\n"
+                + "Questions: mdkholil500a@gmail.com");
     }
 
     private void openContactSupport() {
         LinearLayout col = new LinearLayout(this);
         col.addView(subHeader("✉️ Contact Support", this::openSettings));
         LinearLayout c = settingsCard();
-        c.addView(menuRow("✉️", "ইমেইল করুন", "mdkholil500a@gmail.com", () -> {
+        c.addView(menuRow("✉️", "Email us", "mdkholil500a@gmail.com", () -> {
             Intent mail = new Intent(Intent.ACTION_SENDTO,
                     Uri.parse("mailto:mdkholil500a@gmail.com"));
-            mail.putExtra(Intent.EXTRA_SUBJECT, "TeleSpace Cloud — সাহায্য দরকার");
+            mail.putExtra(Intent.EXTRA_SUBJECT, "TeleSpace Cloud — Need help");
             try { startActivity(mail); }
             catch (Exception e) { copyText("mdkholil500a@gmail.com"); }
         }));
         c.addView(divider());
-        c.addView(menuRow("📋", "ইমেইল কপি করুন", "mdkholil500a@gmail.com",
+        c.addView(menuRow("📋", "Copy email", "mdkholil500a@gmail.com",
                 () -> copyText("mdkholil500a@gmail.com")));
         c.addView(divider());
         c.addView(menuRow("✈️", "Telegram", "@Kholil1430", () -> {
@@ -3001,18 +3534,18 @@ public class MainActivity extends Activity {
         name.setGravity(Gravity.CENTER);
         name.setPadding(0, dp(14), 0, dp(4));
         c.addView(name);
-        TextView ver = text("Version 1.1", 14, MUTED, false);
+        TextView ver = text("Version 1.2", 14, MUTED, false);
         ver.setGravity(Gravity.CENTER);
         c.addView(ver);
-        TextView body = text("\nআপনার টেলিগ্রাম অ্যাকাউন্টকেই ক্লাউড স্টোরেজ বানান। "
-                + "ফোন নাম্বার দিয়ে টেলিগ্রামের মতোই লগইন করুন, তারপর ছবি, ভিডিও, "
-                + "ডকুমেন্ট — সব ফাইল নিজের টেলিগ্রামে নিরাপদে রাখুন।\n\n"
-                + "• সীমাহীন রঙিন ফোল্ডার, গ্রুপ/চ্যানেল ড্রাইভ\n"
+        TextView body = text("\nTurn your Telegram account into cloud storage. "
+                + "Log in with your phone number, just like Telegram, then photos, videos, "
+                + "documents — keep all your files safely in your own Telegram.\n\n"
+                + "• Unlimited colored folders, group/channel drives\n"
                 + "• Private Vault (PIN), App Lock, Screenshot Block\n"
-                + "• Folder Sync ও পুরো ফোনের ব্যাকআপ (WhatsApp-সহ)\n"
-                + "• বড় ফাইল ভাগ করে আপলোড, ডুপ্লিকেট ঠেকানো\n"
-                + "• AES-256 এনক্রিপশন, Share Link, Recycle Bin\n\n"
-                + "যোগাযোগ: mdkholil500a@gmail.com", 15, DARK, false);
+                + "• Folder Sync and full phone backup (including WhatsApp)\n"
+                + "• Large files uploaded in parts, duplicates prevented\n"
+                + "• AES-256 encryption, Share Link, Recycle Bin\n\n"
+                + "Contact: mdkholil500a@gmail.com", 15, DARK, false);
         body.setLineSpacing(dp(4), 1.15f);
         c.addView(body);
         col.addView(c);
@@ -3022,12 +3555,12 @@ public class MainActivity extends Activity {
     /** Sync the chosen folder right now (Folder Sync screen button). */
     private void syncFolderNow() {
         String tree = prefs().getString("autobackup_tree", "");
-        if (tree.isEmpty()) { toast("আগে সিঙ্কের ফোল্ডার বেছে নিন"); return; }
+        if (tree.isEmpty()) { toast("Choose a sync folder first"); return; }
         if (prefs().getBoolean("wifi_only_upload", false) && !onWifi()) {
-            toast("Upload on WiFi Only চালু আছে — Wi-Fi-তে যুক্ত হলে সিঙ্ক হবে 📶");
+            toast("Upload on WiFi Only is on — will sync when connected to Wi-Fi 📶");
             return;
         }
-        toast("Folder Sync হচ্ছে…");
+        toast("Folder Sync in progress…");
         new Thread(() -> {
             try {
                 Uri treeUri = Uri.parse(tree);
@@ -3047,10 +3580,10 @@ public class MainActivity extends Activity {
                 prefs().edit().putStringSet("autobackup_done", done).apply();
                 int n = fresh;
                 runOnUiThread(() -> toast(n == 0
-                        ? "সব ফাইল আগেই সিঙ্ক করা আছে ✓"
-                        : n + "টি নতুন ফাইল সিঙ্কে পাঠানো হয়েছে ✓"));
+                        ? "All files are already synced ✓"
+                        : n + " new files sent for sync ✓"));
             } catch (Exception e) {
-                runOnUiThread(() -> toast("Sync হয়নি: " + e.getMessage()));
+                runOnUiThread(() -> toast("Sync failed: " + e.getMessage()));
             }
         }).start();
     }
@@ -3076,9 +3609,9 @@ public class MainActivity extends Activity {
     }
 
     private void confirmLogout() {
-        new AlertDialog.Builder(this).setTitle("লগআউট করবেন?")
-                .setMessage("আপনার ফাইল টেলিগ্রামেই থাকবে। আবার নাম্বার দিয়ে লগইন করলেই ফিরে পাবেন।")
-                .setPositiveButton("লগআউট", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("Log out?")
+                .setMessage("Your files will stay in Telegram. Log in again with your number to get them back.")
+                .setPositiveButton("Log out", (d, w) -> {
                     homeShown = false;
                     appUnlocked = false;
                     vaultUnlocked = false;
@@ -3086,7 +3619,7 @@ public class MainActivity extends Activity {
                     me = null;
                     savedChatId = 0;
                     send(new TdApi.LogOut(), o -> { });
-                }).setNegativeButton("বাতিল", null).show();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     // ------------------------------------------------- library / vault / lock
@@ -3102,18 +3635,18 @@ public class MainActivity extends Activity {
         List<DriveItem> items = new ArrayList<>();
         for (DriveItem it : allItems) {
             if (it.vault || it.trash) continue;
-            if ("media".equals(kind) && ("ছবি".equals(it.kind) || "ভিডিও".equals(it.kind))) items.add(it);
-            else if ("music".equals(kind) && "অডিও".equals(it.kind)) items.add(it);
+            if ("media".equals(kind) && ("Photos".equals(it.kind) || "Videos".equals(it.kind))) items.add(it);
+            else if ("music".equals(kind) && "Audio".equals(it.kind)) items.add(it);
             else if ("starred".equals(kind) && it.starred) items.add(it);
         }
-        fillItemList(box, items, "এখানে এখনো কিছু নেই।");
+        fillItemList(box, items, "Nothing here yet.");
         showSubScreen(scrollPage(col), () -> showTab("home"));
     }
 
     private void openPeople() {
         LinearLayout col = new LinearLayout(this);
         col.addView(subHeader("👥 People", () -> showTab("home")));
-        col.addView(text("টেলিগ্রাম চ্যাটের মানুষ — ট্যাপ করলে ওই চ্যাটের ছবি/ভিডিও/ফাইল দেখা যাবে।",
+        col.addView(text("People from your Telegram chats — tap to see that chat's photos/videos/files.",
                 13, MUTED, false));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -3122,11 +3655,11 @@ public class MainActivity extends Activity {
         showSubScreen(scrollPage(col), () -> showTab("home"));
         loadChats("private", chats -> {
             box.removeAllViews();
-            if (chats.isEmpty()) { box.addView(emptyText("কোনো চ্যাট পাওয়া যায়নি।")); return; }
+            if (chats.isEmpty()) { box.addView(emptyText("No chats found.")); return; }
             for (Folder c : chats) {
                 LinearLayout wrap = card();
                 wrap.setPadding(dp(6), dp(2), dp(6), dp(2));
-                wrap.addView(menuRow("👤", c.chatTitle, "মিডিয়া ও ফাইল", () -> openChatMedia(c)));
+                wrap.addView(menuRow("👤", c.chatTitle, "Media and files", () -> openChatMedia(c)));
                 box.addView(wrap);
             }
         });
@@ -3143,7 +3676,7 @@ public class MainActivity extends Activity {
         loadChatItems(chat.chatId, items -> {
             List<DriveItem> media = new ArrayList<>();
             for (DriveItem it : items) if (it.fileId != 0) media.add(it);
-            fillItemList(box, media, "এই চ্যাটে কোনো মিডিয়া/ফাইল নেই।");
+            fillItemList(box, media, "No media/files in this chat.");
         });
     }
 
@@ -3157,18 +3690,18 @@ public class MainActivity extends Activity {
             String key = fmt.format(new Date(it.date * 1000L)) + " • " + it.kind;
             albums.computeIfAbsent(key, k -> new ArrayList<>()).add(it);
         }
-        if (albums.isEmpty()) col.addView(emptyText("অ্যালবাম বানানোর মতো ফাইল নেই।"));
+        if (albums.isEmpty()) col.addView(emptyText("No files to make an album from."));
         for (Map.Entry<String, List<DriveItem>> e : albums.entrySet()) {
             LinearLayout wrap = card();
             wrap.setPadding(dp(6), dp(2), dp(6), dp(2));
             List<DriveItem> items = e.getValue();
-            wrap.addView(menuRow("✨", e.getKey(), items.size() + "টি ফাইল", () -> {
+            wrap.addView(menuRow("✨", e.getKey(), items.size() + " files", () -> {
                 LinearLayout c2 = new LinearLayout(this);
                 c2.addView(subHeader("✨ " + e.getKey(), this::openSmartAlbums));
                 LinearLayout box = new LinearLayout(this);
                 box.setOrientation(LinearLayout.VERTICAL);
                 c2.addView(box);
-                fillItemList(box, items, "খালি।");
+                fillItemList(box, items, "Empty.");
                 showSubScreen(scrollPage(c2), this::openSmartAlbums);
             }));
             col.addView(wrap);
@@ -3180,7 +3713,7 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.addView(subHeader("📌 Offline Pins", () -> showTab("home")));
         Set<String> pins = prefs().getStringSet("pins", new LinkedHashSet<>());
-        if (pins.isEmpty()) col.addView(emptyText("কোনো পিন করা ফাইল নেই। ফাইলের ⋯ মেনু থেকে Offline Pin করুন।"));
+        if (pins.isEmpty()) col.addView(emptyText("No pinned files. Use Offline Pin from a file's ⋯ menu."));
         for (String pin : pins) {
             String[] parts = pin.split("\\|", 3);
             if (parts.length < 3) continue;
@@ -3188,8 +3721,8 @@ public class MainActivity extends Activity {
             LinearLayout wrap = card();
             wrap.setPadding(dp(6), dp(2), dp(6), dp(2));
             wrap.addView(menuRow("📌", parts[1],
-                    f.exists() ? humanSize(f.length()) + " • অফলাইনে আছে" : "ফাইলটি পাওয়া যাচ্ছে না",
-                    () -> { if (f.exists()) openLocalFile(f); else toast("ফাইলটি নেই"); }));
+                    f.exists() ? humanSize(f.length()) + " • Available offline" : "File not found",
+                    () -> { if (f.exists()) openLocalFile(f); else toast("File not found"); }));
             col.addView(wrap);
         }
         showSubScreen(scrollPage(col), () -> showTab("home"));
@@ -3197,20 +3730,20 @@ public class MainActivity extends Activity {
 
     private void openVault() {
         if (!prefs().contains("vault_pin")) {
-            setPinDialog("Private Vault-এর PIN সেট করুন", pin -> {
+            setPinDialog("Set your Private Vault PIN", pin -> {
                 prefs().edit().putString("vault_pin", pin).apply();
                 vaultUnlocked = true;
-                toast("Vault PIN সেট হয়েছে 🔐");
+                toast("Vault PIN set 🔐");
                 showVaultFiles();
             });
             return;
         }
         if (vaultUnlocked) { showVaultFiles(); return; }
-        enterPinDialog("Private Vault PIN দিন", pin -> {
+        enterPinDialog("Enter Private Vault PIN", pin -> {
             if (pin.equals(prefs().getString("vault_pin", ""))) {
                 vaultUnlocked = true;
                 showVaultFiles();
-            } else toast("PIN ভুল");
+            } else toast("Incorrect PIN");
         });
     }
 
@@ -3219,27 +3752,27 @@ public class MainActivity extends Activity {
                 : () -> { vaultUnlocked = false; showTab("home"); };
         LinearLayout col = new LinearLayout(this);
         col.addView(subHeader("🔐 Private Vault", back));
-        col.addView(text("এই ফাইলগুলো সাধারণ তালিকায় দেখা যায় না। ফাইলের ⋯ মেনু থেকে Vault-এ রাখা/বের করা যায়।",
+        col.addView(text("These files don't appear in the regular list. You can move files in and out of the Vault from the ⋯ menu.",
                 13, MUTED, false));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         col.addView(box);
         List<DriveItem> items = new ArrayList<>();
         for (DriveItem it : allItems) if (it.vault) items.add(it);
-        fillItemList(box, items, "Vault খালি। যেকোনো ফাইলের ⋯ মেনু থেকে “Private Vault-এ রাখুন” করুন।");
+        fillItemList(box, items, "Vault is empty. From any file's ⋯ menu, choose “Keep in Private Vault”.");
         showSubScreen(scrollPage(col), back);
     }
 
     private void setPinDialog(String title, java.util.function.Consumer<String> done) {
         EditText pin = new EditText(this);
-        pin.setHint("৪-৮ সংখ্যার PIN");
+        pin.setHint("4-8 digit PIN");
         pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         new AlertDialog.Builder(this).setTitle(title).setView(pin)
-                .setPositiveButton("সেট করুন", (d, w) -> {
+                .setPositiveButton("Set", (d, w) -> {
                     String p = pin.getText().toString().trim();
-                    if (p.length() < 4) { toast("কমপক্ষে ৪ সংখ্যার PIN দিন"); return; }
+                    if (p.length() < 4) { toast("Enter a PIN of at least 4 digits"); return; }
                     done.accept(p);
-                }).setNegativeButton("বাতিল", null).show();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void enterPinDialog(String title, java.util.function.Consumer<String> done) {
@@ -3247,34 +3780,34 @@ public class MainActivity extends Activity {
         pin.setHint("PIN");
         pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         new AlertDialog.Builder(this).setTitle(title).setView(pin)
-                .setPositiveButton("খুলুন", (d, w) -> done.accept(pin.getText().toString().trim()))
-                .setNegativeButton("বাতিল", null).show();
+                .setPositiveButton("Open", (d, w) -> done.accept(pin.getText().toString().trim()))
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void showAppLock() {
         LinearLayout root = page();
         root.setGravity(Gravity.CENTER);
         root.addView(logoView(96));
-        TextView t = text("TeleSpace লক করা আছে", 24, DARK, true);
+        TextView t = text("TeleSpace is locked", 24, DARK, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, dp(16), 0, dp(6));
         root.addView(t);
-        EditText pin = input("PIN দিন", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        EditText pin = input("Enter PIN", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         pin.setGravity(Gravity.CENTER);
         root.addView(pin);
-        Button unlock = primaryButton("খুলুন");
+        Button unlock = primaryButton("Open");
         unlock.setOnClickListener(v -> {
             if (pin.getText().toString().trim().equals(prefs().getString("applock_pin", ""))) {
                 appUnlocked = true;
                 buildShell();
                 loadProfilePhoto();
                 loadFiles(true);
-            } else toast("PIN ভুল");
+            } else toast("Incorrect PIN");
         });
         root.addView(unlock);
         if (Build.VERSION.SDK_INT >= 28) {
             Button bio = new Button(this);
-            bio.setText("👆 ফিঙ্গারপ্রিন্ট দিয়ে খুলুন");
+            bio.setText("👆 Unlock with fingerprint");
             bio.setTextColor(BLUE);
             bio.setBackgroundColor(Color.TRANSPARENT);
             bio.setAllCaps(false);
@@ -3289,9 +3822,9 @@ public class MainActivity extends Activity {
         try {
             android.hardware.biometrics.BiometricPrompt prompt =
                     new android.hardware.biometrics.BiometricPrompt.Builder(this)
-                            .setTitle("TeleSpace খুলুন")
-                            .setSubtitle("ফিঙ্গারপ্রিন্ট দিন")
-                            .setNegativeButton("বাতিল", getMainExecutor(), (d, w) -> { })
+                            .setTitle("Open TeleSpace")
+                            .setSubtitle("Place your fingerprint")
+                            .setNegativeButton("Cancel", getMainExecutor(), (d, w) -> { })
                             .build();
             prompt.authenticate(new android.os.CancellationSignal(), getMainExecutor(),
                     new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
@@ -3305,11 +3838,11 @@ public class MainActivity extends Activity {
                         }
                         @Override
                         public void onAuthenticationError(int code, CharSequence msg) {
-                            toast("ফিঙ্গারপ্রিন্ট হয়নি: " + msg);
+                            toast("Fingerprint failed: " + msg);
                         }
                     });
         } catch (Exception e) {
-            toast("ফিঙ্গারপ্রিন্ট পাওয়া যায়নি, PIN দিন");
+            toast("Fingerprint unavailable, enter PIN");
         }
     }
 
@@ -3319,15 +3852,15 @@ public class MainActivity extends Activity {
         List<DriveItem> sending = new ArrayList<>();
         for (DriveItem it : allItems) if (it.sending) sending.add(it);
         if (sending.isEmpty() && fileProgress.isEmpty()) {
-            col.addView(emptyText("এখন কোনো আপলোড/ডাউনলোড চলছে না।"));
+            col.addView(emptyText("No uploads or downloads in progress."));
         }
         for (DriveItem it : sending) {
             LinearLayout wrap = card();
             wrap.addView(text("⬆️ " + it.name, 15, DARK, true));
             Long done = fileProgress.get(it.fileId);
             wrap.addView(text(it.size > 0 && done != null
-                    ? humanSize(done) + " / " + humanSize(it.size) : "আপলোড হচ্ছে…", 13, MUTED, false));
-            Button cancel = smallButton("বাতিল করুন");
+                    ? humanSize(done) + " / " + humanSize(it.size) : "Uploading…", 13, MUTED, false));
+            Button cancel = smallButton("Cancel");
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(42));
             lp.topMargin = dp(10);
             cancel.setLayoutParams(lp);
@@ -3337,9 +3870,9 @@ public class MainActivity extends Activity {
         }
         Set<String> queued = prefs().getStringSet("transfer_queue", new LinkedHashSet<>());
         if (!queued.isEmpty()) {
-            col.addView(emptyText("কিউতে " + queued.size() + "টি ফাইল আছে (অ্যাপ বন্ধ হলেও থাকবে)।"));
+            col.addView(emptyText("In queue: " + queued.size() + " files (they'll remain even if the app is closed)."));
         }
-        Button pause = smallButton(queuePaused ? "▶️ Queue চালু করুন" : "⏸️ Queue থামান");
+        Button pause = smallButton(queuePaused ? "▶️ Start Queue" : "⏸️ Pause queue");
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
         pp.topMargin = dp(16);
         pause.setLayoutParams(pp);
@@ -3349,7 +3882,7 @@ public class MainActivity extends Activity {
             openTransfers();
         });
         col.addView(pause);
-        Button refresh = smallButton("🔄 আবার দেখুন");
+        Button refresh = smallButton("🔄 Check again");
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
         rp.topMargin = dp(16);
         refresh.setLayoutParams(rp);
@@ -3373,16 +3906,16 @@ public class MainActivity extends Activity {
         col.addView(chartCard);
         LinearLayout list = card();
         list.setPadding(dp(10), dp(6), dp(10), dp(6));
-        String[] kinds = {"ছবি", "ভিডিও", "অডিও", "ডকুমেন্ট", "নোট", "ফাইল"};
+        String[] kinds = {"Photos", "Videos", "Audio", "Documents", "Notes", "File"};
         boolean first = true;
         for (String k : kinds) {
             if (!byKind.containsKey(k)) continue;
             if (!first) list.addView(divider());
             first = false;
             list.addView(menuRow(iconForKind(k), k,
-                    countKind.get(k) + "টি • " + humanSize(byKind.get(k)), null));
+                    countKind.get(k) + " items • " + humanSize(byKind.get(k)), null));
         }
-        if (first) list.addView(emptyText("ক্লাউডে এখনো ফাইল নেই।"));
+        if (first) list.addView(emptyText("No files in the cloud yet."));
         col.addView(list);
         LinearLayout phone = card();
         phone.addView(text("💾 Phone Storage", 16, DARK, true));
@@ -3392,10 +3925,10 @@ public class MainActivity extends Activity {
     }
 
     private String iconForKind(String k) {
-        if ("ছবি".equals(k)) return "🖼️";
-        if ("ভিডিও".equals(k)) return "🎬";
-        if ("অডিও".equals(k)) return "🎵";
-        if ("নোট".equals(k)) return "📝";
+        if ("Photos".equals(k)) return "🖼️";
+        if ("Videos".equals(k)) return "🎬";
+        if ("Audio".equals(k)) return "🎵";
+        if ("Notes".equals(k)) return "📝";
         return "📄";
     }
 
@@ -3414,7 +3947,7 @@ public class MainActivity extends Activity {
             if (total == 0) {
                 paint.setColor(MUTED); paint.setTextSize(dp(15));
                 paint.setTextAlign(Paint.Align.CENTER);
-                canvas.drawText("কোনো তথ্য নেই", getWidth() / 2f, getHeight() / 2f, paint);
+                canvas.drawText("No information", getWidth() / 2f, getHeight() / 2f, paint);
                 return;
             }
             int[] colors = {0xFF2AABEE, 0xFF31C453, 0xFFFF9500, 0xFFAF52DE, 0xFFFF2D92, 0xFF00C7BE};
@@ -3456,7 +3989,7 @@ public class MainActivity extends Activity {
                         Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO}
                 : new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
         requestPermissions(perms, REQ_PERMS);
-        toast("ফোনের ফাইল দেখতে অনুমতি দিন, তারপর আবার খুলুন");
+        toast("Allow access to phone files, then reopen");
     }
 
     private boolean hasAllFilesAccess() {
@@ -3469,18 +4002,18 @@ public class MainActivity extends Activity {
                 Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                         Uri.parse("package:" + getPackageName()));
                 startActivity(intent);
-                toast("“All files access” চালু করে ফিরে আসুন");
+                toast("Turn on “All files access” and come back");
             } catch (Exception e) {
                 try {
                     startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
-                } catch (Exception ignored) { toast("সেটিংস খোলা যায়নি"); }
+                } catch (Exception ignored) { toast("Couldn't open Settings"); }
             }
         }
     }
 
     private void scanDeviceCounts(TextView target) {
         if (!hasMediaPermission()) {
-            target.setText("ফোনের ছবি/ভিডিও গণনা দেখতে অনুমতি লাগবে।");
+            target.setText("Permission is needed to count photos/videos on your phone.");
             target.setOnClickListener(v -> requestMediaPermissions(null));
             return;
         }
@@ -3500,8 +4033,8 @@ public class MainActivity extends Activity {
                         || n.endsWith(".xls") || n.endsWith(".xlsx") || n.endsWith(".ppt")
                         || n.endsWith(".pptx") || n.endsWith(".txt")) docs++;
             }
-            String s = "🖼️ ছবি " + photos + "   🎬 ভিডিও " + videos + "   🎵 অডিও " + audios
-                    + "\n📄 ডকুমেন্ট " + docs + "   📱 অ্যাপস (APK) " + apps + "   🗜️ আর্কাইভ " + archives;
+            String s = "🖼️ Photos " + photos + "   🎬 Videos " + videos + "   🎵 Audio " + audios
+                    + "\n📄 Documents " + docs + "   📱 Apps (APK) " + apps + "   🗜️ Archives " + archives;
             runOnUiThread(() -> target.setText(s));
         }).start();
     }
@@ -3534,8 +4067,8 @@ public class MainActivity extends Activity {
             long total = stat.getTotalBytes();
             long free = stat.getAvailableBytes();
             long used = total - free;
-            box.addView(text("ব্যবহৃত " + humanSize(used) + "  •  খালি " + humanSize(free)
-                    + "  •  মোট " + humanSize(total), 14, DARK, true));
+            box.addView(text("Used " + humanSize(used) + "  •  free " + humanSize(free)
+                    + "  •  Total " + humanSize(total), 14, DARK, true));
             LinearLayout bar = new LinearLayout(this);
             bar.setOrientation(LinearLayout.HORIZONTAL);
             bar.setBackground(round(LINE, 8));
@@ -3552,7 +4085,7 @@ public class MainActivity extends Activity {
             bar.addView(freeView);
             box.addView(bar);
         } catch (Exception e) {
-            box.addView(text("স্টোরেজ তথ্য পাওয়া যায়নি", 14, MUTED, false));
+            box.addView(text("Storage information unavailable", 14, MUTED, false));
         }
         return box;
     }
@@ -3566,9 +4099,9 @@ public class MainActivity extends Activity {
 
         if (!hasAllFilesAccess()) {
             LinearLayout warn = card();
-            warn.addView(text("পুরো ফোনের ফাইল দেখতে “All files access” অনুমতি লাগবে। "
-                    + "এটা শুধু আপনার ফাইল ব্রাউজ/ব্যাকআপের জন্য।", 14, DARK, false));
-            Button grant = smallButton("অনুমতি দিন");
+            warn.addView(text("To see files across your whole phone, “All files access” permission is needed. "
+                    + "This is only for browsing/backing up your files.", 14, DARK, false));
+            Button grant = smallButton("Allow");
             LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(44));
             gp.topMargin = dp(12);
             grant.setLayoutParams(gp);
@@ -3586,12 +4119,12 @@ public class MainActivity extends Activity {
         tools.setLayoutParams(tp);
         if (localDir.getParentFile() != null
                 && !localDir.equals(Environment.getExternalStorageDirectory())) {
-            Button up = smallButton("⬆️ উপরে");
+            Button up = smallButton("⬆️ Up");
             up.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1f));
             up.setOnClickListener(v -> { localDir = localDir.getParentFile(); showTab("internal"); });
             tools.addView(up);
         }
-        Button hidden = smallButton(showHidden ? "🙈 Hidden লুকান" : "👁️ Hidden দেখান");
+        Button hidden = smallButton(showHidden ? "🙈 Hide Hidden" : "👁️ Show hidden");
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         hp.leftMargin = dp(8);
         hidden.setLayoutParams(hp);
@@ -3601,7 +4134,7 @@ public class MainActivity extends Activity {
             showTab("internal");
         });
         tools.addView(hidden);
-        Button newFolder = smallButton("＋ ফোল্ডার");
+        Button newFolder = smallButton("＋ Folder");
         LinearLayout.LayoutParams nfp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         nfp.leftMargin = dp(8);
         newFolder.setLayoutParams(nfp);
@@ -3615,7 +4148,7 @@ public class MainActivity extends Activity {
         File[] kids = null;
         try { kids = localDir.listFiles(); } catch (Exception ignored) { }
         if (kids == null || kids.length == 0) {
-            box.addView(emptyText("এই ফোল্ডার খালি, অথবা অনুমতি ছাড়া পড়া যাচ্ছে না।"));
+            box.addView(emptyText("This folder is empty, or can't be read without permission."));
         } else {
             List<File> dirs = new ArrayList<>(), files = new ArrayList<>();
             for (File f : kids) {
@@ -3642,11 +4175,7 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         rp.topMargin = dp(9);
         row.setLayoutParams(rp);
-        TextView icon = text(f.isDirectory() ? "📁" : localIcon(f.getName()), 25, BLUE, false);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(round(Color.parseColor(darkTheme ? "#1D3A52" : "#E8F5FE"), 14));
-        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
-        row.addView(icon);
+        row.addView(iconChip(f.isDirectory() ? "📁" : localIcon(f.getName()), 52));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
@@ -3656,9 +4185,10 @@ public class MainActivity extends Activity {
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         texts.addView(name);
-        texts.addView(text(f.isDirectory() ? "ফোল্ডার" : humanSize(f.length()), 12, MUTED, false));
+        texts.addView(text(f.isDirectory() ? "Folders" : humanSize(f.length()), 12, MUTED, false));
         row.addView(texts);
         row.addView(text("⋯", 22, MUTED, true));
+        pressable(row);
         row.setOnClickListener(v -> {
             if (f.isDirectory()) { localDir = f; showTab("internal"); }
             else localFileActions(f);
@@ -3680,39 +4210,39 @@ public class MainActivity extends Activity {
 
     private void createLocalFolder() {
         EditText name = new EditText(this);
-        name.setHint("ফোল্ডারের নাম");
-        new AlertDialog.Builder(this).setTitle("নতুন ফোল্ডার").setView(name)
-                .setPositiveButton("তৈরি করুন", (d, w) -> {
+        name.setHint("Folder name");
+        new AlertDialog.Builder(this).setTitle("New folder").setView(name)
+                .setPositiveButton("Create", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (n.isEmpty()) return;
                     File f = new File(localDir, n);
-                    if (f.mkdirs() || f.exists()) { toast("ফোল্ডার তৈরি হয়েছে"); showTab("internal"); }
-                    else toast("ফোল্ডার তৈরি হয়নি — অনুমতি লাগতে পারে");
-                }).setNegativeButton("বাতিল", null).show();
+                    if (f.mkdirs() || f.exists()) { toast("Folder created"); showTab("internal"); }
+                    else toast("Folder not created — permission may be required");
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void localFileActions(File f) {
         List<String> opts = new ArrayList<>();
-        if (!f.isDirectory()) opts.add("▶️ খুলুন");
-        opts.add("☁️ ক্লাউডে আপলোড করুন");
-        if (!f.isDirectory()) opts.add("🔐 Encrypt করে আপলোড (AES-256)");
+        if (!f.isDirectory()) opts.add("▶️ Open");
+        opts.add("☁️ Upload to cloud");
+        if (!f.isDirectory()) opts.add("🔐 Encrypt and upload (AES-256)");
         if (!f.isDirectory()) opts.add("🗜️ Compress (ZIP)");
-        if (f.getName().toLowerCase(Locale.US).endsWith(".zip")) opts.add("📂 Extract করুন");
-        opts.add("✏️ নাম বদলান");
-        opts.add("📋 পথ কপি করুন");
-        opts.add(useRecycleBin() ? "🗑️ Recycle Bin-এ পাঠান" : "🗑️ চিরতরে মুছে ফেলুন");
+        if (f.getName().toLowerCase(Locale.US).endsWith(".zip")) opts.add("📂 Extract");
+        opts.add("✏️ Rename");
+        opts.add("📋 Copy path");
+        opts.add(useRecycleBin() ? "🗑️ Move to Recycle Bin" : "🗑️ Delete permanently");
         new AlertDialog.Builder(this).setTitle(f.getName())
                 .setItems(opts.toArray(new String[0]), (d, w) -> {
                     String c = opts.get(w);
-                    if (c.contains("খুলুন")) openLocalFile(f);
-                    else if (c.contains("আপলোড")) {
-                        toast("আপলোড হচ্ছে: " + f.getName());
+                    if (c.contains("Open")) openLocalFile(f);
+                    else if (c.contains("Upload")) {
+                        toast("Uploading: " + f.getName());
                         new Thread(() -> {
                             if (f.isDirectory()) {
                                 List<File> files = new ArrayList<>();
                                 collectFiles(f, files, 500, 5);
                                 for (File x : files) uploadLocalFile(x, x.getName(), mimeOf(x.getName()), null, true);
-                                runOnUiThread(() -> toast(files.size() + "টি ফাইল আপলোডে পাঠানো হয়েছে"));
+                                runOnUiThread(() -> toast(files.size() + " files sent for upload"));
                             } else {
                                 uploadLocalFile(f, f.getName(), mimeOf(f.getName()), null, false);
                             }
@@ -3721,26 +4251,26 @@ public class MainActivity extends Activity {
                     else if (c.contains("Encrypt")) encryptUpload(f);
                     else if (c.contains("Compress")) compressFile(f);
                     else if (c.contains("Extract")) extractFile(f);
-                    else if (c.contains("নাম বদলান")) renameLocal(f);
-                    else if (c.contains("কপি")) copyText(f.getAbsolutePath());
-                    else if (c.contains("Recycle") || c.contains("মুছে")) {
+                    else if (c.contains("Rename")) renameLocal(f);
+                    else if (c.contains("Copy")) copyText(f.getAbsolutePath());
+                    else if (c.contains("Recycle") || c.contains("Delete")) {
                         if (useRecycleBin()) {
                             if (confirmDeleteOn()) {
-                                new AlertDialog.Builder(this).setTitle("Recycle Bin-এ পাঠাবেন?")
+                                new AlertDialog.Builder(this).setTitle("Move to Recycle Bin?")
                                         .setMessage(f.getName())
-                                        .setPositiveButton("পাঠান", (d2, w2) -> recycleLocal(f))
-                                        .setNegativeButton("বাতিল", null).show();
+                                        .setPositiveButton("Send", (d2, w2) -> recycleLocal(f))
+                                        .setNegativeButton("Cancel", null).show();
                             } else recycleLocal(f);
                         } else {
                             Runnable del = () -> new Thread(() -> {
                                 deleteRecursive(f);
-                                runOnUiThread(() -> { toast("মুছে ফেলা হয়েছে"); showTab(currentTab); });
+                                runOnUiThread(() -> { toast("Deleted"); showTab(currentTab); });
                             }).start();
                             if (confirmDeleteOn()) {
-                                new AlertDialog.Builder(this).setTitle("চিরতরে মুছে ফেলবেন?")
+                                new AlertDialog.Builder(this).setTitle("Delete permanently?")
                                         .setMessage(f.getName())
-                                        .setPositiveButton("মুছে ফেলুন", (d2, w2) -> del.run())
-                                        .setNegativeButton("বাতিল", null).show();
+                                        .setPositiveButton("Delete", (d2, w2) -> del.run())
+                                        .setNegativeButton("Cancel", null).show();
                             } else del.run();
                         }
                     }
@@ -3750,14 +4280,14 @@ public class MainActivity extends Activity {
     private void renameLocal(File f) {
         EditText name = new EditText(this);
         name.setText(f.getName());
-        new AlertDialog.Builder(this).setTitle("নতুন নাম").setView(name)
-                .setPositiveButton("সংরক্ষণ", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("New name").setView(name)
+                .setPositiveButton("Save", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (n.isEmpty()) return;
                     File dst = new File(f.getParentFile(), n);
-                    if (f.renameTo(dst)) { toast("নাম বদলানো হয়েছে"); showTab(currentTab); }
-                    else toast("নাম বদলানো যায়নি");
-                }).setNegativeButton("বাতিল", null).show();
+                    if (f.renameTo(dst)) { toast("Renamed"); showTab(currentTab); }
+                    else toast("Couldn't rename");
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private File recycleDir() {
@@ -3772,14 +4302,14 @@ public class MainActivity extends Activity {
             try {
                 File dst = new File(recycleDir(), System.currentTimeMillis() + "-" + f.getName());
                 if (!f.renameTo(dst)) {
-                    if (f.isDirectory()) throw new IllegalStateException("ফোল্ডার সরানো যায়নি");
+                    if (f.isDirectory()) throw new IllegalStateException("Couldn't move folder");
                     copyFile(f, dst);
                     //noinspection ResultOfMethodCallIgnored
                     f.delete();
                 }
-                runOnUiThread(() -> { toast("Recycle Bin-এ পাঠানো হয়েছে 🗑️"); showTab(currentTab); });
+                runOnUiThread(() -> { toast("Moved to Recycle Bin 🗑️"); showTab(currentTab); });
             } catch (Exception e) {
-                runOnUiThread(() -> toast("পাঠানো যায়নি: " + e.getMessage()));
+                runOnUiThread(() -> toast("Could not send: " + e.getMessage()));
             }
         }).start();
     }
@@ -3793,91 +4323,91 @@ public class MainActivity extends Activity {
         col.addView(sectionHeader("📊 Storage Analyzer", null, null));
         LinearLayout analyzer = card();
         analyzer.addView(storageBarView());
-        analyzer.addView(compactMenuRow("📈", "Storage Insights", "ক্লাউডে কোন ধরনের ফাইল কত জায়গা নিচ্ছে",
+        analyzer.addView(compactMenuRow("📈", "Storage Insights", "How much space each file type uses in the cloud",
                 this::openInsights));
         col.addView(analyzer);
 
         col.addView(sectionHeader("🧹 Cleanup", null, null));
         LinearLayout cleanup = card();
         cleanup.setPadding(dp(10), dp(6), dp(10), dp(6));
-        cleanup.addView(compactMenuRow("🐘", "Large Files", "বড় ফাইল খুঁজে জায়গা খালি করুন", this::openLargeFiles));
+        cleanup.addView(compactMenuRow("🐘", "Large Files", "Find large files and free up space", this::openLargeFiles));
         cleanup.addView(divider());
-        cleanup.addView(compactMenuRow("👯", "Duplicates", "একই ফাইলের বাড়তি কপি মুছুন", this::openDuplicates));
+        cleanup.addView(compactMenuRow("👯", "Duplicates", "Delete extra copies of the same file", this::openDuplicates));
         cleanup.addView(divider());
-        cleanup.addView(compactMenuRow("🗑️", "Recycle Bin", "মোছা ফাইল ফিরিয়ে আনুন বা চিরতরে মুছুন", this::openRecycleBin));
+        cleanup.addView(compactMenuRow("🗑️", "Recycle Bin", "Restore deleted files or delete them permanently", this::openRecycleBin));
         col.addView(cleanup);
 
         col.addView(sectionHeader("📂 Files", null, null));
         LinearLayout files = card();
         files.setPadding(dp(10), dp(6), dp(10), dp(6));
-        files.addView(compactMenuRow("⬇️", "Downloads", "ডাউনলোড করা ফাইল", () -> {
+        files.addView(compactMenuRow("⬇️", "Downloads", "Downloaded files", () -> {
             localDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
             currentTab = "internal"; buildNav(); showTab("internal");
         }));
         files.addView(divider());
-        files.addView(compactMenuRow("🙈", "Hidden Files", "লুকানো ফাইল দেখুন", () -> {
+        files.addView(compactMenuRow("🙈", "Hidden Files", "Show hidden files", () -> {
             showHidden = true;
             prefs().edit().putBoolean("show_hidden_files", true).apply();
             localDir = Environment.getExternalStorageDirectory();
             currentTab = "internal"; buildNav(); showTab("internal");
         }));
         files.addView(divider());
-        files.addView(compactMenuRow("🗜️", "Compress", "ফাইল ZIP করুন", () -> pickForZip(false)));
+        files.addView(compactMenuRow("🗜️", "Compress", "ZIP this file", () -> pickForZip(false)));
         files.addView(divider());
-        files.addView(compactMenuRow("📂", "Extract", "ZIP ফাইল খুলুন", () -> pickForZip(true)));
+        files.addView(compactMenuRow("📂", "Extract", "Open ZIP file", () -> pickForZip(true)));
         files.addView(divider());
-        files.addView(compactMenuRow("📱", "Apps", "ফোনে থাকা অ্যাপস", this::openApps));
+        files.addView(compactMenuRow("📱", "Apps", "Apps on this phone", this::openApps));
         col.addView(files);
 
         col.addView(sectionHeader("👑 Premium", null, null));
         LinearLayout prem = card();
         prem.setPadding(dp(10), dp(6), dp(10), dp(6));
         prem.addView(compactMenuRow("📲", "Backup your entire phone",
-                "WhatsApp-সহ পুরো ফোনের ব্যাকআপ", this::openFullBackup));
+                "Full phone backup including WhatsApp", this::openFullBackup));
         prem.addView(divider());
-        prem.addView(compactMenuRow("♻️", "Auto Backup", "ফোল্ডার নিজে নিজে ব্যাকআপ হবে", this::openAutoBackup));
+        prem.addView(compactMenuRow("♻️", "Auto Backup", "Folder will back up automatically", this::openAutoBackup));
         prem.addView(divider());
-        prem.addView(compactMenuRow("🔁", "Transfer Queue", "আপলোড/ডাউনলোডের অবস্থা", this::openTransfers));
+        prem.addView(compactMenuRow("🔁", "Transfer Queue", "Upload/download status", this::openTransfers));
         prem.addView(divider());
         prem.addView(compactMenuRow("🔐", "App Lock",
-                prefs().getBoolean("applock", false) ? "চালু আছে — PIN/ফিঙ্গারপ্রিন্ট" : "PIN দিয়ে অ্যাপ লক করুন",
+                prefs().getBoolean("applock", false) ? "On — PIN/fingerprint" : "Lock the app with a PIN",
                 this::toggleAppLock));
         prem.addView(divider());
         prem.addView(compactMenuRow("🚫", "Screenshot Block",
-                prefs().getBoolean("screenshot_block", false) ? "চালু — স্ক্রিনশট নেওয়া যাবে না" : "বন্ধ",
+                prefs().getBoolean("screenshot_block", false) ? "On — screenshots are blocked" : "Close",
                 () -> {
                     boolean on = !prefs().getBoolean("screenshot_block", false);
                     prefs().edit().putBoolean("screenshot_block", on).apply();
                     if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
                     else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-                    toast(on ? "Screenshot Block চালু" : "Screenshot Block বন্ধ");
+                    toast(on ? "Screenshot Block on" : "Screenshot Block turned off");
                     showTab("tools");
                 }));
         prem.addView(divider());
         prem.addView(compactMenuRow("💽", "Multiple Drives",
-                "আলাদা চ্যানেল/গ্রুপ = আলাদা ড্রাইভ (Personal/Work/Photos)", () -> {
-                    String[] kinds = {"📣 চ্যানেল ড্রাইভ", "👥 গ্রুপ ড্রাইভ"};
-                    new AlertDialog.Builder(this).setTitle("নতুন Drive")
+                "Separate channel/group = separate drive (Personal/Work/Photos)", () -> {
+                    String[] kinds = {"📣 Channel Drive", "👥 Group Drive"};
+                    new AlertDialog.Builder(this).setTitle("New Drive")
                             .setItems(kinds, (d, w) -> {
                                 EditText name = new EditText(this);
-                                name.setHint("ড্রাইভের নাম (যেমন Work)");
+                                name.setHint("Drive name (e.g. Work)");
                                 new AlertDialog.Builder(this).setTitle(kinds[w]).setView(name)
-                                        .setPositiveButton("পরবর্তী", (d2, w2) -> {
+                                        .setPositiveButton("Next", (d2, w2) -> {
                                             String n = name.getText().toString().trim();
                                             if (validNewFolder(n)) pickLinkChat(n, w == 0 ? "channel" : "group");
-                                        }).setNegativeButton("বাতিল", null).show();
+                                        }).setNegativeButton("Cancel", null).show();
                             }).show();
                 }));
         prem.addView(divider());
         prem.addView(compactMenuRow(darkTheme ? "☀️" : "🌙", darkTheme ? "Light Theme" : "Dark Theme",
-                "থিম বদলান", () -> {
+                "Change theme", () -> {
                     prefs().edit().putString("theme_mode", darkTheme ? "light" : "dark")
                             .putBoolean("dark", !darkTheme).apply();
                     applyTheme(); buildShell();
                 }));
         col.addView(prem);
 
-        TextView footer = text("TeleSpace  •  Version 1.1", 12, MUTED, false);
+        TextView footer = text("TeleSpace  •  Version 1.2", 12, MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(22), 0, 0);
         col.addView(footer);
@@ -3886,18 +4416,18 @@ public class MainActivity extends Activity {
 
     private void toggleAppLock() {
         if (prefs().getBoolean("applock", false)) {
-            enterPinDialog("App Lock বন্ধ করতে PIN দিন", pin -> {
+            enterPinDialog("Enter PIN to turn off App Lock", pin -> {
                 if (pin.equals(prefs().getString("applock_pin", ""))) {
                     prefs().edit().putBoolean("applock", false).apply();
-                    toast("App Lock বন্ধ হয়েছে");
+                    toast("App Lock turned off");
                     if (settingsOpen) openSettings(); else showTab("tools");
-                } else toast("PIN ভুল");
+                } else toast("Incorrect PIN");
             });
         } else {
-            setPinDialog("App Lock-এর PIN সেট করুন", pin -> {
+            setPinDialog("Set App Lock PIN", pin -> {
                 prefs().edit().putString("applock_pin", pin).putBoolean("applock", true).apply();
                 appUnlocked = true;
-                toast("App Lock চালু হয়েছে 🔐");
+                toast("App Lock enabled 🔐");
                 if (settingsOpen) openSettings(); else showTab("tools");
             });
         }
@@ -3925,7 +4455,7 @@ public class MainActivity extends Activity {
             List<File> top = files.subList(0, Math.min(files.size(), 60));
             runOnUiThread(() -> {
                 box.removeAllViews();
-                if (top.isEmpty()) box.addView(emptyText("50 MB-এর বড় কোনো ফাইল পাওয়া যায়নি।"));
+                if (top.isEmpty()) box.addView(emptyText("No files larger than 50 MB found."));
                 for (File f : top) box.addView(localRow(f));
             });
         }).start();
@@ -3934,7 +4464,7 @@ public class MainActivity extends Activity {
     private void openDuplicates() {
         LinearLayout col = new LinearLayout(this);
         col.addView(subHeader("👯 Duplicates", () -> showTab("tools")));
-        col.addView(text("একই নাম ও একই সাইজের ফাইল — ফোন ও ক্লাউড দুটোতেই খোঁজা হয়।",
+        col.addView(text("Files with the same name and size — searched on both your phone and the cloud.",
                 13, MUTED, false));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -3971,7 +4501,7 @@ public class MainActivity extends Activity {
                     box.addView(sectionHeader("☁️ " + g.get(0).name + " × " + g.size(), null, null));
                     for (DriveItem it : g) box.addView(itemRow(it));
                 }
-                if (!any) box.addView(emptyText("কোনো ডুপ্লিকেট ফাইল পাওয়া যায়নি। 🎉"));
+                if (!any) box.addView(emptyText("No duplicate files found. 🎉"));
             });
         }).start();
     }
@@ -3983,7 +4513,7 @@ public class MainActivity extends Activity {
         List<DriveItem> cloudTrash = new ArrayList<>();
         for (DriveItem it : allItems) if (it.trash) cloudTrash.add(it);
         if (!cloudTrash.isEmpty()) {
-            col.addView(sectionHeader("☁️ ক্লাউডের ফাইল", null, null));
+            col.addView(sectionHeader("☁️ Cloud files", null, null));
             LinearLayout box = new LinearLayout(this);
             box.setOrientation(LinearLayout.VERTICAL);
             col.addView(box);
@@ -3991,16 +4521,16 @@ public class MainActivity extends Activity {
         }
         File[] kids = recycleDir().listFiles();
         if (kids != null && kids.length > 0) {
-            col.addView(sectionHeader("📱 ফোনের ফাইল", null, null));
+            col.addView(sectionHeader("📱 Phone files", null, null));
             for (File f : kids) {
                 LinearLayout wrap = card();
                 wrap.setPadding(dp(6), dp(2), dp(6), dp(2));
                 wrap.addView(menuRow("🗑️", displayName(f.getName().replaceFirst("^\\d+-", "")),
-                        humanSize(f.length()) + " • ট্যাপ করলে ফিরিয়ে আনা/মোছা যাবে",
+                        humanSize(f.length()) + " • Tap to restore/delete",
                         () -> recycleActions(f)));
                 col.addView(wrap);
             }
-            Button empty = smallButton("Recycle Bin খালি করুন");
+            Button empty = smallButton("Empty Recycle Bin");
             LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
             ep.topMargin = dp(16);
             empty.setLayoutParams(ep);
@@ -4012,20 +4542,20 @@ public class MainActivity extends Activity {
                 }).start();
                 if (!confirmDeleteOn()) { act.run(); return; }
                 new AlertDialog.Builder(this)
-                        .setTitle("সব চিরতরে মুছে ফেলবেন?")
-                        .setPositiveButton("মুছে ফেলুন", (d, w) -> act.run())
-                        .setNegativeButton("বাতিল", null).show();
+                        .setTitle("Permanently delete everything?")
+                        .setPositiveButton("Delete", (d, w) -> act.run())
+                        .setNegativeButton("Cancel", null).show();
             });
             col.addView(empty);
         }
         if (cloudTrash.isEmpty() && (kids == null || kids.length == 0)) {
-            col.addView(emptyText("Recycle Bin খালি।"));
+            col.addView(emptyText("Recycle Bin is empty."));
         }
         showSubScreen(scrollPage(col), back);
     }
 
     private void recycleActions(File f) {
-        String[] opts = {"↩️ Downloads-এ ফিরিয়ে আনুন", "🗑️ চিরতরে মুছে ফেলুন"};
+        String[] opts = {"↩️ Restore to Downloads", "🗑️ Delete permanently"};
         new AlertDialog.Builder(this).setTitle(f.getName().replaceFirst("^\\d+-", ""))
                 .setItems(opts, (d, w) -> new Thread(() -> {
                     try {
@@ -4037,14 +4567,14 @@ public class MainActivity extends Activity {
                             File dst = new File(dstDir, f.getName().replaceFirst("^\\d+-", ""));
                             if (!f.renameTo(dst)) { copyFile(f, dst); //noinspection ResultOfMethodCallIgnored
                                 f.delete(); }
-                            runOnUiThread(() -> toast("ফিরিয়ে আনা হয়েছে: Downloads"));
+                            runOnUiThread(() -> toast("Restored: Downloads"));
                         } else {
                             deleteRecursive(f);
-                            runOnUiThread(() -> toast("চিরতরে মোছা হয়েছে"));
+                            runOnUiThread(() -> toast("Permanently deleted"));
                         }
                         runOnUiThread(this::openRecycleBin);
                     } catch (Exception e) {
-                        runOnUiThread(() -> toast("হয়নি: " + e.getMessage()));
+                        runOnUiThread(() -> toast("Failed: " + e.getMessage()));
                     }
                 }).start()).show();
     }
@@ -4063,7 +4593,7 @@ public class MainActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(extract ? "application/zip" : "*/*");
         try { startActivityForResult(intent, extract ? REQ_EXTRACT_PICK : REQ_ZIP_PICK); }
-        catch (Exception e) { toast("ফাইল বাছাই করা যায়নি"); }
+        catch (Exception e) { toast("Could not select file"); }
     }
 
     private void compressUri(Uri uri) {
@@ -4076,13 +4606,13 @@ public class MainActivity extends Activity {
                 File tmp = new File(dir, sanitize(name));
                 try (InputStream in = getContentResolver().openInputStream(uri);
                      OutputStream out = new FileOutputStream(tmp)) {
-                    if (in == null) throw new IllegalStateException("ফাইল পড়া যায়নি");
+                    if (in == null) throw new IllegalStateException("Could not read file");
                     byte[] buf = new byte[65536]; int n;
                     while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                 }
                 compressFile(tmp);
             } catch (Exception e) {
-                runOnUiThread(() -> toast("Compress হয়নি: " + e.getMessage()));
+                runOnUiThread(() -> toast("Compress failed: " + e.getMessage()));
             }
         }).start();
     }
@@ -4097,9 +4627,9 @@ public class MainActivity extends Activity {
                 try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zip))) {
                     addToZip(zos, f, f.getName());
                 }
-                runOnUiThread(() -> toast("ZIP তৈরি: Downloads/" + zip.getName()));
+                runOnUiThread(() -> toast("ZIP created: Downloads/" + zip.getName()));
             } catch (Exception e) {
-                runOnUiThread(() -> toast("Compress হয়নি: " + e.getMessage()));
+                runOnUiThread(() -> toast("Compress failed: " + e.getMessage()));
             }
         }).start();
     }
@@ -4125,13 +4655,13 @@ public class MainActivity extends Activity {
                 File tmp = new File(getCacheDir(), sanitize(name));
                 try (InputStream in = getContentResolver().openInputStream(uri);
                      OutputStream out = new FileOutputStream(tmp)) {
-                    if (in == null) throw new IllegalStateException("ফাইল পড়া যায়নি");
+                    if (in == null) throw new IllegalStateException("Could not read file");
                     byte[] buf = new byte[65536]; int n;
                     while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                 }
                 extractFile(tmp);
             } catch (Exception e) {
-                runOnUiThread(() -> toast("Extract হয়নি: " + e.getMessage()));
+                runOnUiThread(() -> toast("Extract failed: " + e.getMessage()));
             }
         }).start();
     }
@@ -4168,9 +4698,9 @@ public class MainActivity extends Activity {
                     }
                 }
                 int c = count;
-                runOnUiThread(() -> toast(c + "টি ফাইল Extract হয়েছে: Downloads/" + outDir.getName()));
+                runOnUiThread(() -> toast(c + " files extracted to: Downloads/" + outDir.getName()));
             } catch (Exception e) {
-                runOnUiThread(() -> toast("Extract হয়নি: " + e.getMessage()));
+                runOnUiThread(() -> toast("Extract failed: " + e.getMessage()));
             }
         }).start();
     }
@@ -4192,20 +4722,20 @@ public class MainActivity extends Activity {
                     .compareToIgnoreCase(b.loadLabel(getPackageManager()).toString()));
             runOnUiThread(() -> {
                 box.removeAllViews();
-                box.addView(text(apps.size() + "টি অ্যাপ", 14, MUTED, false));
+                box.addView(text(apps.size() + " apps", 14, MUTED, false));
                 for (android.content.pm.ResolveInfo ri : apps) {
                     String label = ri.loadLabel(getPackageManager()).toString();
                     String pkg = ri.activityInfo.packageName;
                     LinearLayout wrap = card();
                     wrap.setPadding(dp(6), dp(2), dp(6), dp(2));
                     wrap.addView(menuRow("📱", label, pkg, () -> {
-                        String[] opts = {"▶️ অ্যাপ খুলুন", "⚙️ অ্যাপ সেটিংস", "📋 প্যাকেজ নাম কপি"};
+                        String[] opts = {"▶️ Open app", "⚙️ App settings", "📋 Copy package name"};
                         new AlertDialog.Builder(this).setTitle(label)
                                 .setItems(opts, (d, w) -> {
                                     if (w == 0) {
                                         Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
                                         if (launch != null) startActivity(launch);
-                                        else toast("খোলা যায়নি");
+                                        else toast("Couldn't open");
                                     } else if (w == 1) {
                                         startActivity(new Intent(
                                                 android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -4225,19 +4755,19 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.addView(subHeader("📲 Backup your entire phone", () -> showTab(currentTab)));
         LinearLayout info = card();
-        info.addView(text("এক ট্যাপে পুরো ফোনের ব্যাকআপ আপনার টেলিগ্রাম ক্লাউডে যাবে — "
-                + "ছবি, ভিডিও, ডকুমেন্ট, Downloads, WhatsApp-এর মিডিয়া ও ডেটাবেস ফোল্ডারসহ "
-                + "যা যা পড়া যায় সব। আগেই ব্যাকআপ হওয়া ফাইল আবার যাবে না (skip হবে), "
-                + "মাঝপথে থামালে পরে আবার চালালে বাকিটা থেকে শুরু হবে।", 14, DARK, false));
-        TextView limit = text("⚠️ Android-এর নিয়মে অন্য অ্যাপের ভেতরের প্রাইভেট ডেটা "
-                + "(যেমন WhatsApp চ্যাটের ভেতরের ডেটাবেস যদি ফোল্ডারে না থাকে) root ছাড়া পড়া যায় না। "
-                + "WhatsApp-এর Android/media/com.whatsapp ফোল্ডারে থাকা মিডিয়া ও ব্যাকআপ ফাইল যাবে। "
-                + "পুরো অ্যাক্সেসের জন্য “All files access” অনুমতি দিন।", 13, MUTED, false);
+        info.addView(text("Back up your whole phone to your Telegram cloud with one tap — "
+                + "Photos, videos, documents, Downloads, including WhatsApp media and database folders "
+                + "Everything readable. Files already backed up won't be sent again (they'll be skipped), "
+                + "If you stop midway, resuming later will continue from where it left off.", 14, DARK, false));
+        TextView limit = text("⚠️ Under Android rules, private data inside other apps "
+                + "(for example, a WhatsApp chat database not in a folder) can't be read without root. "
+                + "Media and backup files in WhatsApp's Android/media/com.whatsapp folder will be included. "
+                + "Grant “All files access” permission for full access.", 13, MUTED, false);
         limit.setPadding(0, dp(10), 0, 0);
         info.addView(limit);
         col.addView(info);
 
-        TextView status = text(prefs().getString("fullbackup_status", "এখনো ব্যাকআপ চালানো হয়নি।"),
+        TextView status = text(prefs().getString("fullbackup_status", "No backup has been run yet."),
                 14, MUTED, false);
         status.setPadding(0, dp(16), 0, 0);
         col.addView(status);
@@ -4249,23 +4779,23 @@ public class MainActivity extends Activity {
         bar.setLayoutParams(bp);
         col.addView(bar);
 
-        Button start = primaryButton(backupRunning ? "ব্যাকআপ চলছে…" : "📲 এখনই পুরো ফোনের ব্যাকআপ নিন");
+        Button start = primaryButton(backupRunning ? "Backup in progress…" : "📲 Back up full phone now");
         start.setOnClickListener(v -> {
-            if (backupRunning) { toast("ব্যাকআপ ইতিমধ্যে চলছে"); return; }
+            if (backupRunning) { toast("Backup already in progress"); return; }
             if (!hasAllFilesAccess()) requestAllFilesAccess();
             requestMediaPermissions(null);
             runFullBackup(status, bar, start);
         });
         col.addView(start);
-        Button stop = smallButton("⏹️ ব্যাকআপ থামান");
+        Button stop = smallButton("⏹️ Stop backup");
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
         sp.topMargin = dp(10);
         stop.setLayoutParams(sp);
-        stop.setOnClickListener(v -> { backupCancel = true; toast("থামানো হচ্ছে…"); });
+        stop.setOnClickListener(v -> { backupCancel = true; toast("Stopping…"); });
         col.addView(stop);
         Button versionMode = smallButton(prefs().getBoolean("backup_replace", false)
-                ? "🕘 বদলে যাওয়া ফাইল: পুরনো সংস্করণ মুছে যাবে"
-                : "🕘 বদলে যাওয়া ফাইল: সব সংস্করণ থাকবে");
+                ? "🕘 Changed files: old versions will be deleted"
+                : "🕘 Changed files: all versions will be kept");
         LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
         vp.topMargin = dp(10);
         versionMode.setLayoutParams(vp);
@@ -4275,7 +4805,7 @@ public class MainActivity extends Activity {
             openFullBackup();
         });
         col.addView(versionMode);
-        Button restore = smallButton("⬇️ ব্যাকআপের ফাইল দেখুন / Restore");
+        Button restore = smallButton("⬇️ View backup files / Restore");
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
         rp.topMargin = dp(10);
         restore.setLayoutParams(rp);
@@ -4296,7 +4826,7 @@ public class MainActivity extends Activity {
         backupCancel = false;
         bar.setVisibility(View.VISIBLE);
         bar.setProgress(0);
-        start.setText("ব্যাকআপ চলছে…");
+        start.setText("Backup in progress…");
         new Thread(() -> {
             try {
                 Folder backupFolder = folderByName("Phone Backup");
@@ -4358,25 +4888,25 @@ public class MainActivity extends Activity {
                         Thread.sleep(350);
                     } else failed++;
                     int pct = total == 0 ? 100 : (int) ((i + 1) * 100L / total);
-                    String msg = "ব্যাকআপ: " + (i + 1) + "/" + total + " • পাঠানো " + sent
-                            + " • skip " + skipped + (failed > 0 ? " • ব্যর্থ " + failed : "")
+                    String msg = "Backup: " + (i + 1) + "/" + total + " • Sent " + sent
+                            + " • skip " + skipped + (failed > 0 ? " • Failed " + failed : "")
                             + "\n" + f.getName();
                     runOnUiThread(() -> { bar.setProgress(pct); status.setText(msg); });
                 }
                 prefs().edit().putStringSet("backed_up", done).apply();
-                String summary = (backupCancel ? "ব্যাকআপ থামানো হয়েছে। " : "ব্যাকআপ শেষ ✓ ")
-                        + "মোট " + total + "টি ফাইলের মধ্যে পাঠানো " + sent
-                        + ", আগেই ছিল " + skipped + (failed > 0 ? ", ব্যর্থ " + failed : "")
-                        + "।\nশেষ: " + new SimpleDateFormat("d MMM yyyy, h:mm a", Locale.US).format(new Date());
+                String summary = (backupCancel ? "Backup stopped. " : "Backup complete ✓ ")
+                        + "Total " + total + " files, sent " + sent
+                        + ", already existed " + skipped + (failed > 0 ? ", failed " + failed : "")
+                        + ".\nLast: " + new SimpleDateFormat("d MMM yyyy, h:mm a", Locale.US).format(new Date());
                 prefs().edit().putString("fullbackup_status", summary).apply();
                 runOnUiThread(() -> {
                     status.setText(summary);
                     bar.setProgress(100);
-                    start.setText("📲 আবার ব্যাকআপ নিন");
-                    toast(backupCancel ? "ব্যাকআপ থামানো হয়েছে" : "পুরো ফোনের ব্যাকআপ শেষ ✓");
+                    start.setText("📲 Back up again");
+                    toast(backupCancel ? "Backup stopped" : "Full phone backup complete ✓");
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> status.setText("ব্যাকআপে সমস্যা: " + e.getMessage()));
+                runOnUiThread(() -> status.setText("Backup error: " + e.getMessage()));
             } finally {
                 backupRunning = false;
             }
@@ -4390,31 +4920,31 @@ public class MainActivity extends Activity {
         LinearLayout info = card();
         String tree = prefs().getString("autobackup_tree", "");
         info.addView(text(tree.isEmpty()
-                ? "একটি ফোল্ডার বেছে নিন — ওই ফোল্ডারের নতুন ফাইল নিজে নিজে টেলিগ্রাম ক্লাউডে ব্যাকআপ হবে।"
-                : "অটো ব্যাকআপ ফোল্ডার সেট আছে ✓\nনতুন ফাইল নিজে নিজে ক্লাউডে যাবে।", 14, DARK, false));
-        TextView opt = text("শর্ত: " + (prefs().getBoolean("autobackup_wifi", true) ? "শুধু Wi-Fi" : "যেকোনো নেট")
-                + " • " + (prefs().getBoolean("autobackup_charging", false) ? "শুধু চার্জে থাকলে" : "চার্জ ছাড়াও চলবে")
-                + " • প্রতি ~৬ ঘণ্টায় চেক", 13, MUTED, false);
+                ? "Choose a folder — new files in that folder will automatically back up to the Telegram cloud."
+                : "Auto backup folder is set ✓\nNew files will go to the cloud automatically.", 14, DARK, false));
+        TextView opt = text("Condition: " + (prefs().getBoolean("autobackup_wifi", true) ? "Wi-Fi only" : "Any network")
+                + " • " + (prefs().getBoolean("autobackup_charging", false) ? "Only while charging" : "Run even when not charging")
+                + " • Checks every ~6 hours", 13, MUTED, false);
         opt.setPadding(0, dp(8), 0, 0);
         info.addView(opt);
         col.addView(info);
 
-        Button pick = primaryButton("📁 Sync a Folder — ফোল্ডার বেছে নিন");
+        Button pick = primaryButton("📁 Sync a Folder — choose a folder");
         pick.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             try { startActivityForResult(intent, REQ_PICK_FOLDER_TREE); }
-            catch (Exception e) { toast("ফোল্ডার বাছাই করা যায়নি"); }
+            catch (Exception e) { toast("Couldn't select folder"); }
         });
         col.addView(pick);
 
-        Button syncNow = primaryButton("🔄 এখনই Sync করুন");
+        Button syncNow = primaryButton("🔄 Sync now");
         syncNow.setOnClickListener(v -> syncFolderNow());
         col.addView(syncNow);
 
         LinearLayout toggles = card();
         toggles.setPadding(dp(10), dp(6), dp(10), dp(6));
-        toggles.addView(menuRow("📶", "শুধু Wi-Fi-তে ব্যাকআপ",
-                prefs().getBoolean("autobackup_wifi", true) ? "চালু" : "বন্ধ", () -> {
+        toggles.addView(menuRow("📶", "Back up on Wi-Fi only",
+                prefs().getBoolean("autobackup_wifi", true) ? "On" : "Close", () -> {
                     boolean wifi = !prefs().getBoolean("autobackup_wifi", true);
                     prefs().edit().putBoolean("autobackup_wifi", wifi)
                             .putBoolean("wifi_only_upload", wifi).apply();
@@ -4422,8 +4952,8 @@ public class MainActivity extends Activity {
                     openAutoBackup();
                 }));
         toggles.addView(divider());
-        toggles.addView(menuRow("🔌", "শুধু চার্জে থাকলে",
-                prefs().getBoolean("autobackup_charging", false) ? "চালু" : "বন্ধ", () -> {
+        toggles.addView(menuRow("🔌", "Only while charging",
+                prefs().getBoolean("autobackup_charging", false) ? "On" : "Close", () -> {
                     prefs().edit().putBoolean("autobackup_charging",
                             !prefs().getBoolean("autobackup_charging", false)).apply();
                     scheduleAutoBackup();
@@ -4473,14 +5003,14 @@ public class MainActivity extends Activity {
 
     private final Set<Long> selectedIds = new LinkedHashSet<>();
     private boolean gridMode = false;
-    private String sortMode = "তারিখ";
+    private String sortMode = "Date";
     private final List<Uri> shareQueue = new ArrayList<>();
     private volatile boolean queuePaused = false;
 
     private void sortItems(List<DriveItem> items) {
-        if ("নাম".equals(sortMode)) {
+        if ("Name".equals(sortMode)) {
             java.util.Collections.sort(items, (a, b) -> a.name.compareToIgnoreCase(b.name));
-        } else if ("সাইজ".equals(sortMode)) {
+        } else if ("Size".equals(sortMode)) {
             java.util.Collections.sort(items, (a, b) -> Long.compare(b.size, a.size));
         } else {
             java.util.Collections.sort(items, (a, b) -> Integer.compare(b.date, a.date));
@@ -4506,9 +5036,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
                 lp.setMargins(dp(5), dp(9), dp(5), 0);
                 cell.setLayoutParams(lp);
-                TextView icon = text(iconFor(it), 40, BLUE, false);
-                icon.setGravity(Gravity.CENTER);
-                cell.addView(icon);
+                cell.addView(iconChip(iconFor(it), 74));
                 TextView name = text(displayName(it.name), 13, DARK, true);
                 name.setGravity(Gravity.CENTER);
                 name.setSingleLine(true);
@@ -4545,7 +5073,7 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(12);
         bar.setLayoutParams(lp);
-        TextView count = text(selectedIds.size() + "টি বাছাই", 15, Color.WHITE, true);
+        TextView count = text(selectedIds.size() + " selected", 15, Color.WHITE, true);
         count.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(count);
         bar.addView(selectionButton("⬇️", v -> {
@@ -4557,9 +5085,9 @@ public class MainActivity extends Activity {
         bar.addView(selectionButton("📁", v -> {
             List<Folder> fs = folders();
             List<String> names = new ArrayList<>();
-            names.add("📂 কোনো ফোল্ডার নয়");
+            names.add("📂 No folder");
             for (Folder f : fs) if (f.chatId == 0) names.add("📁 " + f.name);
-            new AlertDialog.Builder(this).setTitle("কোন ফোল্ডারে সরাবেন?")
+            new AlertDialog.Builder(this).setTitle("Move to which folder?")
                     .setItems(names.toArray(new String[0]), (d, w) -> {
                         String target = names.get(w).startsWith("📁 ") ? names.get(w).substring(3) : "";
                         for (DriveItem it : allItems) if (selectedIds.contains(it.messageId)) {
@@ -4567,7 +5095,7 @@ public class MainActivity extends Activity {
                             editCaption(it);
                         }
                         selectedIds.clear();
-                        toast("সরানো হয়েছে");
+                        toast("Moved");
                         showTab("cloud");
                     }).show();
         }));
@@ -4589,16 +5117,16 @@ public class MainActivity extends Activity {
                     }
                 }
                 selectedIds.clear();
-                toast(useRecycleBin() ? "Recycle Bin-এ পাঠানো হয়েছে" : "মোছা হয়েছে");
+                toast(useRecycleBin() ? "Moved to Recycle Bin" : "Deleted");
                 showTab("cloud");
             };
             if (!confirmDeleteOn()) { act.run(); return; }
             new AlertDialog.Builder(this)
-                    .setTitle(selectedIds.size() + "টি ফাইল "
-                            + (useRecycleBin() ? "Recycle Bin-এ পাঠাবেন?" : "মুছে ফেলবেন?"))
-                    .setPositiveButton(useRecycleBin() ? "পাঠান" : "মুছে ফেলুন",
+                    .setTitle(selectedIds.size() + " files "
+                            + (useRecycleBin() ? "Move to Recycle Bin?" : "Delete?"))
+                    .setPositiveButton(useRecycleBin() ? "Send" : "Delete",
                             (d, w) -> act.run())
-                    .setNegativeButton("বাতিল", null).show();
+                    .setNegativeButton("Cancel", null).show();
         }));
         bar.addView(selectionButton("✕", v -> { selectedIds.clear(); showTab("cloud"); }));
         return bar;
@@ -4652,7 +5180,7 @@ public class MainActivity extends Activity {
             queue.add(u.toString());
         }
         prefs().edit().putStringSet("transfer_queue", queue).apply();
-        toast(uris.size() + "টি ফাইল TeleSpace-এ আপলোড হচ্ছে…");
+        toast(uris.size() + " files uploading to TeleSpace…");
         resumeTransferQueue();
     }
 
@@ -4691,8 +5219,8 @@ public class MainActivity extends Activity {
         try {
             long partSize = limit - 10_000_000L;
             int parts = (int) Math.ceil((double) file.length() / partSize);
-            if (!quiet) runOnUiThread(() -> toast("বড় ফাইল — " + parts
-                    + "টি অংশে ভাগ করে আপলোড হচ্ছে (সাইজের সীমা নেই)"));
+            if (!quiet) runOnUiThread(() -> toast("Large file — " + parts
+                    + " parts — uploading in chunks (no size limit)"));
             File dir = new File(getCacheDir(), "parts");
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
@@ -4716,7 +5244,7 @@ public class MainActivity extends Activity {
             }
             return true;
         } catch (Exception e) {
-            if (!quiet) runOnUiThread(() -> toast("ভাগ করে আপলোড ব্যর্থ: " + e.getMessage()));
+            if (!quiet) runOnUiThread(() -> toast("Split upload failed: " + e.getMessage()));
             return false;
         }
     }
@@ -4740,8 +5268,8 @@ public class MainActivity extends Activity {
         List<DriveItem> parts = new ArrayList<>();
         for (DriveItem it : allItems) if (it.name.startsWith(base + ".part")) parts.add(it);
         java.util.Collections.sort(parts, (a, b) -> a.name.compareTo(b.name));
-        if (parts.isEmpty()) { toast("অংশগুলো পাওয়া যায়নি"); return; }
-        toast(parts.size() + "টি অংশ ডাউনলোড করে জোড়া দেওয়া হচ্ছে…");
+        if (parts.isEmpty()) { toast("Parts not found"); return; }
+        toast(parts.size() + " parts downloading and merging…");
         new Thread(() -> {
             try {
                 File outDir = Environment.getExternalStoragePublicDirectory(
@@ -4758,9 +5286,9 @@ public class MainActivity extends Activity {
                         }
                     }
                 }
-                runOnUiThread(() -> toast("জোড়া দেওয়া হয়েছে: Downloads/" + base));
+                runOnUiThread(() -> toast("Merged: Downloads/" + base));
             } catch (Exception e) {
-                runOnUiThread(() -> toast("জোড়া দেওয়া যায়নি: " + e.getMessage()));
+                runOnUiThread(() -> toast("Couldn't join parts: " + e.getMessage()));
             }
         }).start();
     }
@@ -4783,7 +5311,7 @@ public class MainActivity extends Activity {
                     && System.currentTimeMillis() < deadline) lock.wait(5000);
         }
         if (result[0] == null) throw new IllegalStateException(
-                error[0] == null ? "ডাউনলোড শেষ হয়নি" : error[0]);
+                error[0] == null ? "Download didn't finish" : error[0]);
         return result[0];
     }
 
@@ -4798,14 +5326,14 @@ public class MainActivity extends Activity {
 
     private void encryptUpload(File f) {
         EditText pass = new EditText(this);
-        pass.setHint("গোপন পাসফ্রেজ (মনে রাখুন!)");
+        pass.setHint("Secret passphrase (remember it!)");
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        new AlertDialog.Builder(this).setTitle("🔐 Encrypt করে আপলোড")
-                .setMessage("AES-256-GCM দিয়ে ফোনেই এনক্রিপ্ট হবে। পাসফ্রেজ ভুলে গেলে ফাইল আর খোলা যাবে না।")
+        new AlertDialog.Builder(this).setTitle("🔐 Encrypt and upload")
+                .setMessage("Encrypted on your phone with AES-256-GCM. If you forget the passphrase, the file can't be opened again.")
                 .setView(pass)
-                .setPositiveButton("Encrypt ও আপলোড", (d, w) -> {
+                .setPositiveButton("Encrypt and upload", (d, w) -> {
                     String p = pass.getText().toString();
-                    if (p.length() < 4) { toast("কমপক্ষে ৪ অক্ষরের পাসফ্রেজ দিন"); return; }
+                    if (p.length() < 4) { toast("Enter a passphrase of at least 4 characters"); return; }
                     new Thread(() -> {
                         try {
                             byte[] salt = new byte[16];
@@ -4831,20 +5359,20 @@ public class MainActivity extends Activity {
                             }
                             uploadLocalFile(enc, enc.getName(),
                                     "application/octet-stream", null, false);
-                            runOnUiThread(() -> toast("🔐 Encrypt করে আপলোড হচ্ছে…"));
+                            runOnUiThread(() -> toast("🔐 Encrypting and uploading…"));
                         } catch (Exception e) {
-                            runOnUiThread(() -> toast("Encrypt হয়নি: " + e.getMessage()));
+                            runOnUiThread(() -> toast("Encryption failed: " + e.getMessage()));
                         }
                     }).start();
-                }).setNegativeButton("বাতিল", null).show();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void decryptDownload(DriveItem it) {
         EditText pass = new EditText(this);
-        pass.setHint("পাসফ্রেজ");
+        pass.setHint("Passphrase");
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        new AlertDialog.Builder(this).setTitle("🔓 Decrypt করুন").setView(pass)
-                .setPositiveButton("Decrypt ও ডাউনলোড", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("🔓 Decrypt").setView(pass)
+                .setPositiveButton("Decrypt and download", (d, w) -> {
                     String p = pass.getText().toString();
                     new Thread(() -> {
                         try {
@@ -4860,7 +5388,7 @@ public class MainActivity extends Activity {
                                 byte[] salt = new byte[16];
                                 byte[] iv = new byte[12];
                                 if (in.read(salt) != 16 || in.read(iv) != 12)
-                                    throw new IllegalStateException("ফাইলটি ঠিক নেই");
+                                    throw new IllegalStateException("The file is invalid");
                                 Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
                                 cipher.init(Cipher.DECRYPT_MODE, deriveKey(p, salt),
                                         new GCMParameterSpec(128, iv));
@@ -4871,31 +5399,31 @@ public class MainActivity extends Activity {
                                 }
                                 os.write(cipher.doFinal());
                             }
-                            runOnUiThread(() -> toast("🔓 Decrypt হয়েছে: Downloads/" + outName));
+                            runOnUiThread(() -> toast("🔓 Decrypted: Downloads/" + outName));
                         } catch (Exception e) {
-                            runOnUiThread(() -> toast("Decrypt হয়নি — পাসফ্রেজ ভুল হতে পারে"));
+                            runOnUiThread(() -> toast("Decryption failed — the passphrase may be wrong"));
                         }
                     }).start();
-                }).setNegativeButton("বাতিল", null).show();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     // ---- inline preview + streaming
 
     private void previewItem(DriveItem it) {
-        if (it.fileId == 0) { toast("Preview নেই"); return; }
-        toast("Preview আসছে…");
+        if (it.fileId == 0) { toast("No preview"); return; }
+        toast("Loading preview…");
         new Thread(() -> {
             try {
                 File f = downloadSync(it);
                 String n = it.name.toLowerCase(Locale.US);
-                if ("ছবি".equals(it.kind)) {
+                if ("Photos".equals(it.kind)) {
                     Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath());
                     runOnUiThread(() -> {
                         ImageView iv = new ImageView(this);
                         iv.setImageBitmap(bmp);
                         iv.setAdjustViewBounds(true);
                         new AlertDialog.Builder(this).setTitle(it.name).setView(iv)
-                                .setPositiveButton("বন্ধ করুন", null).show();
+                                .setPositiveButton("Close", null).show();
                     });
                 } else if (n.endsWith(".txt") || n.endsWith(".md") || n.endsWith(".log")) {
                     byte[] data = new byte[(int) Math.min(f.length(), 8192)];
@@ -4903,7 +5431,7 @@ public class MainActivity extends Activity {
                         int read = in.read(data);
                         String text = new String(data, 0, Math.max(read, 0), "UTF-8");
                         runOnUiThread(() -> new AlertDialog.Builder(this).setTitle(it.name)
-                                .setMessage(text).setPositiveButton("বন্ধ করুন", null).show());
+                                .setMessage(text).setPositiveButton("Close", null).show());
                     }
                 } else if (n.endsWith(".zip")) {
                     StringBuilder sb = new StringBuilder();
@@ -4918,8 +5446,8 @@ public class MainActivity extends Activity {
                         }
                     }
                     runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("🗜️ " + it.name)
-                            .setMessage(sb.toString()).setPositiveButton("বন্ধ করুন", null).show());
-                } else if ("ভিডিও".equals(it.kind) || "অডিও".equals(it.kind)) {
+                            .setMessage(sb.toString()).setPositiveButton("Close", null).show());
+                } else if ("Videos".equals(it.kind) || "Audio".equals(it.kind)) {
                     // Streaming: hand the (partially) downloaded file to a player;
                     // TDLib keeps downloading in the background, player can seek
                     // within the downloaded range and further as it arrives.
@@ -4929,13 +5457,13 @@ public class MainActivity extends Activity {
                             Uri uri = androidx.core.content.FileProvider.getUriForFile(
                                     this, getPackageName() + ".files", f);
                             openUri(uri, it.mime);
-                        } catch (Exception e) { toast("খোলা যায়নি"); }
+                        } catch (Exception e) { toast("Couldn't open"); }
                     });
                 } else {
                     runOnUiThread(() -> downloadItem(it, true));
                 }
             } catch (Exception e) {
-                runOnUiThread(() -> toast("Preview হয়নি: " + e.getMessage()));
+                runOnUiThread(() -> toast("Preview failed: " + e.getMessage()));
             }
         }).start();
     }
