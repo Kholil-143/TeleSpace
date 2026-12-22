@@ -88,7 +88,7 @@ import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * TeleSpace v1.2 — Telegram cloud storage.
+ * TeleSpace v1.3 — Telegram cloud storage.
  * Login is exactly like Telegram: country code + phone number, then the
  * Telegram login code, then the two-step verification password if set.
  * Files live in the user's own Saved Messages.
@@ -150,6 +150,24 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ life
+
+    // Edge-to-edge (targetSdk 35): pad every root view by the system-bar
+    // insets so content never slides under the status/navigation bars
+    // (v1.2 greeting overlapped the status-bar clock).
+    @Override
+    public void setContentView(View view) {
+        super.setContentView(view);
+        final int pl = view.getPaddingLeft(), pt = view.getPaddingTop();
+        final int pr = view.getPaddingRight(), pb = view.getPaddingBottom();
+        view.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(pl + insets.getSystemWindowInsetLeft(),
+                    pt + insets.getSystemWindowInsetTop(),
+                    pr + insets.getSystemWindowInsetRight(),
+                    pb + insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        view.requestApplyInsets();
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -228,7 +246,7 @@ public class MainActivity extends Activity {
             p.systemLanguageCode = "bn";
             p.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
             p.systemVersion = "Android " + Build.VERSION.RELEASE;
-            p.applicationVersion = "1.2";
+            p.applicationVersion = "1.3";
             send(p, o -> { if (isError(o)) runOnUiThread(() -> showFatal(errText(o))); });
         } else if (authState instanceof TdApi.AuthorizationStateWaitPhoneNumber) {
             homeShown = false;
@@ -798,6 +816,13 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    /** Keep long row text tidy: ellipsis instead of pushing/clipping. */
+    private TextView tidy(TextView t, int maxLines) {
+        t.setMaxLines(maxLines);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        return t;
+    }
+
     private Button primaryButton(String label) {
         Button b = new Button(this);
         b.setText(label);
@@ -809,6 +834,7 @@ public class MainActivity extends Activity {
         bg.setCornerRadius(dp(16));
         b.setBackground(bg);
         pressable(b);
+        b.setStateListAnimator(null);
         b.setElevation(dp(3));
         b.setAllCaps(false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -825,7 +851,7 @@ public class MainActivity extends Activity {
         e.setTextColor(DARK);
         e.setHintTextColor(MUTED);
         e.setInputType(inputType);
-        e.setBackground(roundStroke(Color.WHITE, Color.parseColor("#D6E4F0"), 1, 14));
+        e.setBackground(roundStroke(CARD, LINE, 1, 14));
         e.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -876,7 +902,7 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(22);
         pb.setLayoutParams(lp);
         root.addView(pb);
-        TextView v = text("Version 1.2", 13, MUTED, false);
+        TextView v = text("Version 1.3", 13, MUTED, false);
         v.setGravity(Gravity.CENTER);
         v.setPadding(0, dp(18), 0, 0);
         root.addView(v);
@@ -966,7 +992,7 @@ public class MainActivity extends Activity {
         note.setGravity(Gravity.CENTER);
         note.setPadding(0, dp(18), 0, 0);
         root.addView(note);
-        TextView v = text("TeleSpace  •  Version 1.2", 12, MUTED, false);
+        TextView v = text("TeleSpace  •  Version 1.3", 12, MUTED, false);
         v.setGravity(Gravity.CENTER);
         v.setPadding(0, dp(10), 0, 0);
         root.addView(v);
@@ -1464,14 +1490,14 @@ public class MainActivity extends Activity {
             row.addView(iconChip(title.substring(0, sp), 34));
             shown = title.substring(sp + 1);
         }
-        TextView t = text(shown, 18, DARK, true);
+        TextView t = tidy(text(shown, 18, DARK, true), 1);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = dp(10);
         t.setLayoutParams(tlp);
         row.addView(t);
         if (action != null) {
-            TextView a = text(action, 14, BLUE, true);
+            TextView a = tidy(text(action, 14, BLUE, true), 1);
             a.setPadding(dp(10), dp(6), dp(4), dp(6));
             if (onAction != null) a.setOnClickListener(v -> onAction.run());
             row.addView(a);
@@ -1495,8 +1521,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
         tp.leftMargin = dp(12);
         texts.setLayoutParams(tp);
-        texts.addView(text(title, 16, DARK, true));
-        if (sub != null && !sub.isEmpty()) texts.addView(text(sub, 13, MUTED, false));
+        texts.addView(tidy(text(title, 16, DARK, true), 1));
+        if (sub != null && !sub.isEmpty()) texts.addView(tidy(text(sub, 13, MUTED, false), 2));
         row.addView(texts);
         if (onClick != null) {
             row.addView(text("›", 24, MUTED, false));
@@ -1520,8 +1546,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
         tp.leftMargin = dp(10);
         texts.setLayoutParams(tp);
-        texts.addView(text(title, 14, DARK, true));
-        if (sub != null && !sub.isEmpty()) texts.addView(text(sub, 12, MUTED, false));
+        texts.addView(tidy(text(title, 14, DARK, true), 1));
+        if (sub != null && !sub.isEmpty()) texts.addView(tidy(text(sub, 12, MUTED, false), 2));
         row.addView(texts);
         if (onClick != null) {
             row.addView(text("›", 20, MUTED, false));
@@ -1543,18 +1569,16 @@ public class MainActivity extends Activity {
     private View buildHomeTab() {
         LinearLayout col = new LinearLayout(this);
 
-        // Header: greeting + name on the left, profile picture at the FAR
-        // RIGHT edge of the screen (Khalilur, 2026-12-22: "ekdom dan pashe").
-        // The page column has 18dp side padding; the header cancels the right
-        // padding with a -18dp right margin so the avatar sits flush against
-        // the screen's right edge with no gap. Tapping it opens Settings.
+        // Header: greeting + name on the left, profile picture at the far
+        // right, fully inside the screen (Khalilur, 2026-12-22). The page
+        // column's 18dp side padding gives the avatar a small even gap from
+        // the right edge; no negative margin (that pushed half the avatar
+        // off-screen in v1.2). Tapping it opens Settings.
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        hlp.rightMargin = -dp(18); // cancel page padding -> flush right edge
-        header.setLayoutParams(hlp);
+        header.setLayoutParams(new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
@@ -1576,9 +1600,12 @@ public class MainActivity extends Activity {
         profileView.setBackground(roundStroke(CARD, BLUE, 2, 30));
         profileView.setClipToOutline(true);
         profileView.setElevation(dp(5));
-        // avatar's right edge = box's right edge = screen's right edge
-        avatarBox.addView(profileView, new FrameLayout.LayoutParams(
-                dp(58), dp(58), Gravity.CENTER_VERTICAL | Gravity.END));
+        // avatar fully inside its box, right-aligned with a 2dp inset so
+        // the ring, green dot and gear badge never clip at the screen edge
+        FrameLayout.LayoutParams pvp = new FrameLayout.LayoutParams(
+                dp(56), dp(56), Gravity.CENTER_VERTICAL | Gravity.END);
+        pvp.rightMargin = dp(2);
+        avatarBox.addView(profileView, pvp);
         View dot = new View(this);
         dot.setBackground(roundStroke(GREEN, CARD, 2, 7));
         FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
@@ -1618,9 +1645,10 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         sbp.topMargin = dp(16);
         searchBox.setLayoutParams(sbp);
-        searchBox.addView(text("🔍", 17, MUTED, false));
+        GlyphView searchIcon = new GlyphView(this, "search", MUTED);
+        searchBox.addView(searchIcon, new LinearLayout.LayoutParams(dp(22), dp(22)));
         EditText search = new EditText(this);
-        search.setHint("Search files, photos, people — everything");
+        search.setHint("Search files, photos…");
         search.setTextSize(15);
         search.setTextColor(DARK);
         search.setHintTextColor(MUTED);
@@ -1756,7 +1784,7 @@ public class MainActivity extends Activity {
         prem.addView(menuRow("🔁", "Transfer Queue", "Upload/download status", this::openTransfers));
         col.addView(prem);
 
-        TextView footer = text("TeleSpace Cloud  •  Version 1.2", 12, MUTED, false);
+        TextView footer = text("TeleSpace Cloud  •  Version 1.3", 12, MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(22), 0, 0);
         col.addView(footer);
@@ -1789,6 +1817,10 @@ public class MainActivity extends Activity {
         bg.setCornerRadius(dp(12));
         b.setBackground(bg);
         pressable(b);
+        b.setStateListAnimator(null);
+        b.setElevation(dp(2));
+        b.setPadding(dp(18), 0, dp(18), 0);
+        b.setMinWidth(dp(84));
         b.setAllCaps(false);
         b.setLayoutParams(new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(42)));
         return b;
@@ -3261,7 +3293,7 @@ public class MainActivity extends Activity {
         htp.leftMargin = dp(14);
         headTexts.setLayoutParams(htp);
         headTexts.addView(text("TeleSpace Cloud", 20, DARK, true));
-        headTexts.addView(text("Version 1.2  •  TeleSpace Cloud",
+        headTexts.addView(text("Version 1.3  •  TeleSpace Cloud",
                 13, MUTED, false));
         head.addView(headTexts);
         col.addView(head);
@@ -3403,7 +3435,7 @@ public class MainActivity extends Activity {
         about.addView(menuRow("✉️", "Contact Support", "mdkholil500a@gmail.com",
                 this::openContactSupport));
         about.addView(divider());
-        about.addView(menuRow("☁️", "About TeleSpace Cloud", "Version 1.2",
+        about.addView(menuRow("☁️", "About TeleSpace Cloud", "Version 1.3",
                 this::openAbout));
         col.addView(about);
 
@@ -3415,7 +3447,7 @@ public class MainActivity extends Activity {
                 this::confirmLogout));
         col.addView(account);
 
-        TextView footer = text("TeleSpace Cloud  •  Version 1.2", 12, MUTED, false);
+        TextView footer = text("TeleSpace Cloud  •  Version 1.3", 12, MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(22), 0, 0);
         col.addView(footer);
@@ -3534,7 +3566,7 @@ public class MainActivity extends Activity {
         name.setGravity(Gravity.CENTER);
         name.setPadding(0, dp(14), 0, dp(4));
         c.addView(name);
-        TextView ver = text("Version 1.2", 14, MUTED, false);
+        TextView ver = text("Version 1.3", 14, MUTED, false);
         ver.setGravity(Gravity.CENTER);
         c.addView(ver);
         TextView body = text("\nTurn your Telegram account into cloud storage. "
@@ -4407,7 +4439,7 @@ public class MainActivity extends Activity {
                 }));
         col.addView(prem);
 
-        TextView footer = text("TeleSpace  •  Version 1.2", 12, MUTED, false);
+        TextView footer = text("TeleSpace  •  Version 1.3", 12, MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(22), 0, 0);
         col.addView(footer);
