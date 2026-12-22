@@ -5,7 +5,7 @@ Telegram — country code + phone number, then the Telegram login code (and
 your two-step verification password if you have one). Your files are stored
 in your own Telegram **Saved Messages**, so they stay in your own account.
 
-## Features (v1.0)
+## Features (v1.1)
 
 - Telegram-style phone login for any country (searchable country-code list)
 - Login code + two-step verification password steps
@@ -17,8 +17,15 @@ in your own Telegram **Saved Messages**, so they stay in your own account.
   folders
 - Search your stored files
 - Download to `Downloads/TeleSpace`, open, copy name, delete
-- Profile view and logout
+- Profile photo at the far right of Home; tapping it opens Settings
+- Settings: Theme (Light/Dark/System), Dynamic Colors, Animations,
+  File Management (Show Hidden Files, Show File Extensions, Use Recycle
+  Bin, Confirm Before Deleting), Security (App Lock, Private Vault),
+  Sharing (Share Link), Transfer (Upload on WiFi Only), Folder Sync,
+  Storage (Clear Download Cache), Advanced (Rebuild File Index),
+  Privacy Policy, Contact Support, About TeleSpace Cloud, Log Out
 - Bottom tabs: Home, Internal Storage (full phone browser), Cloud, Tools
+  — drawn icons, selected pill and smooth tab animations
 - Unlimited coloured folders; folders linked to a Telegram group/channel
   (Multiple Drives); Private Vault (PIN); Library (Photos & Videos, Music,
   People, Starred, Smart Albums, Offline Pins)
