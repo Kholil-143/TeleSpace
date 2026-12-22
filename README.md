@@ -5,7 +5,7 @@ Telegram — country code + phone number, then the Telegram login code (and
 your two-step verification password if you have one). Your files are stored
 in your own Telegram **Saved Messages**, so they stay in your own account.
 
-## Features (v1.1)
+## Features (v1.2)
 
 - Telegram-style phone login for any country (searchable country-code list)
 - Login code + two-step verification password steps
