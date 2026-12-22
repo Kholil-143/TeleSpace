@@ -91,7 +91,7 @@ public class BackupJobService extends JobService {
                     p.systemLanguageCode = "bn";
                     p.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
                     p.systemVersion = "Android " + Build.VERSION.RELEASE;
-                    p.applicationVersion = "1.0";
+                    p.applicationVersion = "1.1";
                     client.send(p, null, null);
                 } else if (state instanceof TdApi.AuthorizationStateReady) {
                     uploadAll(client, fresh, done, prefs, params);
