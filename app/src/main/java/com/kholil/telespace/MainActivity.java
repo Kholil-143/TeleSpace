@@ -88,7 +88,7 @@ import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * TeleSpace v1.3 — Telegram cloud storage.
+ * TeleSpace v1.4 — Telegram cloud storage.
  * Login is exactly like Telegram: country code + phone number, then the
  * Telegram login code, then the two-step verification password if set.
  * Files live in the user's own Saved Messages.
@@ -98,12 +98,17 @@ public class MainActivity extends Activity {
     private static final int REQ_PICK_FILES = 41;
     static int BLUE = Color.parseColor("#2AABEE");
     static final int BRAND_BLUE = Color.parseColor("#2AABEE");
-    static int DARK = Color.parseColor("#17212B");
-    static int MUTED = Color.parseColor("#708499");
-    static int BG = Color.parseColor("#F2F7FC");
-    private static final int GREEN = Color.parseColor("#31C453");
+    // v1.4 crisp palette: ACCENT is the deep, high-contrast blue used for
+    // text and icons (brand #2AABEE alone is too pale on white and read as
+    // "blurry"); BUTTON_BLUE keeps white button text clearly readable.
+    static int ACCENT = Color.parseColor("#0A6EA8");
+    static final int BUTTON_BLUE = Color.parseColor("#0D74B2");
+    static int DARK = Color.BLACK;
+    static int MUTED = Color.parseColor("#1A1A1A");
+    static int BG = Color.WHITE;
+    private static final int GREEN = Color.parseColor("#1FA84A");
     static int CARD = Color.WHITE;
-    static int LINE = Color.parseColor("#D6E4F0");
+    static int LINE = Color.parseColor("#B9CFE2");
     static boolean darkTheme = false;
 
     private Client client;
@@ -246,7 +251,7 @@ public class MainActivity extends Activity {
             p.systemLanguageCode = "bn";
             p.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
             p.systemVersion = "Android " + Build.VERSION.RELEASE;
-            p.applicationVersion = "1.3";
+            p.applicationVersion = "1.4";
             send(p, o -> { if (isError(o)) runOnUiThread(() -> showFatal(errText(o))); });
         } else if (authState instanceof TdApi.AuthorizationStateWaitPhoneNumber) {
             homeShown = false;
@@ -299,6 +304,17 @@ public class MainActivity extends Activity {
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
+    private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+
+    /** Blend two colours; ratio is the share of the first colour (0..1). */
+    private int blend(int c1, int c2, float ratio) {
+        float r = Math.max(0f, Math.min(1f, ratio));
+        return Color.rgb(
+                (int) (Color.red(c1) * r + Color.red(c2) * (1 - r)),
+                (int) (Color.green(c1) * r + Color.green(c2) * (1 - r)),
+                (int) (Color.blue(c1) * r + Color.blue(c2) * (1 - r)));
+    }
+
     private GradientDrawable round(int color, int radiusDp) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
@@ -306,7 +322,7 @@ public class MainActivity extends Activity {
         return g;
     }
 
-    private GradientDrawable roundStroke(int fill, int stroke, int strokeDp, int radiusDp) {
+    private GradientDrawable roundStroke(int fill, int stroke, float strokeDp, int radiusDp) {
         GradientDrawable g = round(fill, radiusDp);
         g.setStroke(dp(strokeDp), stroke);
         return g;
@@ -315,39 +331,73 @@ public class MainActivity extends Activity {
 
     /** Professional touch feedback: soft ripple over any tappable surface. */
     private void pressable(View v) {
-        int ripple = darkTheme ? Color.parseColor("#3A6E96") : Color.parseColor("#BFE6FB");
+        int ripple = darkTheme ? Color.parseColor("#2E5F86") : Color.parseColor("#8FD2F5");
         v.setForeground(new RippleDrawable(ColorStateList.valueOf(ripple), null,
                 round(Color.WHITE, 16)));
         v.setClickable(true);
     }
 
     private int chipColor() {
-        return Color.parseColor(darkTheme ? "#1D3A52" : "#E8F5FE");
+        return Color.parseColor(darkTheme ? "#1C3A54" : "#D9EEFC");
+    }
+
+    /**
+     * One accent colour per icon category (v1.4): every chip is a solid
+     * tint of its accent with the glyph drawn in the full-strength accent,
+     * so icons stay crisp and colourful instead of pale blue on pale blue.
+     */
+    private int iconAccent(String kind) {
+        if (kind == null) return ACCENT;
+        switch (kind) {
+            case "folder": return Color.parseColor(darkTheme ? "#FFC65C" : "#C77400");
+            case "image": return Color.parseColor(darkTheme ? "#C39BFF" : "#7B3FD4");
+            case "music": return Color.parseColor(darkTheme ? "#FF8FC7" : "#C2187A");
+            case "video": return Color.parseColor(darkTheme ? "#FF9A8A" : "#D63A2A");
+            case "pdf": return Color.parseColor(darkTheme ? "#FF9A8A" : "#C62828");
+            case "zip": return Color.parseColor(darkTheme ? "#FFB26B" : "#C75B00");
+            case "star": return Color.parseColor(darkTheme ? "#FFD54F" : "#B8860B");
+            case "trash": case "ban": return Color.parseColor(darkTheme ? "#FF9A8A" : "#C62828");
+            case "lock": case "shield": return Color.parseColor(darkTheme ? "#9FD8B4" : "#1E7B45");
+            case "clean": case "recycle": case "repeat":
+                return Color.parseColor(darkTheme ? "#7FE0C3" : "#0E7C66");
+            case "chart": return Color.parseColor(darkTheme ? "#8FE3A8" : "#1E7B45");
+            case "crown": return Color.parseColor(darkTheme ? "#FFD54F" : "#A66A00");
+            case "people": case "user": return Color.parseColor(darkTheme ? "#8FE3A8" : "#1E7B45");
+            case "mail": case "plane": case "cloud": case "download": case "upload":
+                return ACCENT;
+            case "gear": case "tools": case "disk": case "phone": case "backup":
+                return Color.parseColor(darkTheme ? "#A9C6DE" : "#3D5A73");
+            default: return ACCENT;
+        }
     }
 
     /** Rounded icon chip with a clean drawn glyph (same style everywhere). */
     private FrameLayout iconChip(String icon, int sizeDp) {
-        return iconChip(icon, sizeDp, chipColor(), BLUE);
+        return iconChip(icon, sizeDp, chipColor(), ACCENT);
     }
 
     private FrameLayout iconChip(String icon, int sizeDp, int bg, int fg) {
         FrameLayout chip = new FrameLayout(this);
-        int bg2 = bg == chipColor()
-                ? Color.parseColor(darkTheme ? "#16324A" : "#D8F0FE") : bg;
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{bg, bg2});
-        g.setCornerRadius(dp(Math.max(10, sizeDp / 3)));
-        chip.setBackground(g);
-        chip.setElevation(dp(1));
-        chip.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
         String kind = glyphKind(icon);
+        int fill = bg;
+        int glyph = fg;
+        if (bg == chipColor()) {
+            // Default chip: solid tint of the category accent, crisp edge.
+            int accent = iconAccent(kind);
+            fill = darkTheme ? blend(accent, CARD, 0.30f) : blend(accent, Color.WHITE, 0.16f);
+            glyph = accent;
+            chip.setBackground(roundStroke(fill, blend(accent, CARD, 0.45f), 1, Math.max(10, sizeDp / 3)));
+        } else {
+            chip.setBackground(round(fill, Math.max(10, sizeDp / 3)));
+        }
+        chip.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
         if (kind != null) {
-            GlyphView gv = new GlyphView(this, kind, fg);
-            int inner = (int) (sizeDp * 0.62f);
+            GlyphView gv = new GlyphView(this, kind, glyph);
+            int inner = (int) (sizeDp * 0.68f);
             chip.addView(gv, new FrameLayout.LayoutParams(dp(inner), dp(inner),
                     Gravity.CENTER));
         } else {
-            TextView tv = text(icon, Math.max(14, sizeDp / 2), fg, false);
+            TextView tv = text(icon, Math.max(14, sizeDp / 2), glyph, false);
             tv.setGravity(Gravity.CENTER);
             chip.addView(tv, new FrameLayout.LayoutParams(
                     LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -406,6 +456,19 @@ public class MainActivity extends Activity {
             case "👑": return "crown";
             case "🛠️": return "tools";
             case "ℹ️": return "info";
+            case "🌙": return "moon";
+            case "☀️": return "sun";
+            case "🧰": return "tools";
+            case "📣": return "megaphone";
+            case "▶️": return "play";
+            case "⏸️": return "pause";
+            case "⏹️": return "stop";
+            case "✏️": return "edit";
+            case "👆": return "fingerprint";
+            case "🔓": return "lock";
+            case "🧩": return "puzzle";
+            case "↩️": case "↪️": return "repeat";
+            case "☆": return "star";
             default: return null;
         }
     }
@@ -429,7 +492,7 @@ public class MainActivity extends Activity {
             float ox = (getWidth() - 24 * u) / 2f, oy = (getHeight() - 24 * u) / 2f;
             canvas.translate(ox, oy);
             paint.setColor(color);
-            paint.setStrokeWidth(1.8f * u);
+            paint.setStrokeWidth(2.15f * u);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setStyle(Paint.Style.STROKE);
@@ -566,7 +629,7 @@ public class MainActivity extends Activity {
                     p.moveTo(8*u,16*u); p.lineTo(8*u,11*u);
                     p.moveTo(12.5f*u,16*u); p.lineTo(12.5f*u,7.5f*u);
                     p.moveTo(17*u,16*u); p.lineTo(17*u,13*u);
-                    paint.setStrokeWidth(2.6f*u);
+                    paint.setStrokeWidth(3f*u);
                     canvas.drawPath(p, paint);
                     break;
                 case "shield":
@@ -800,6 +863,72 @@ public class MainActivity extends Activity {
                     paint.setStyle(Paint.Style.FILL);
                     canvas.drawCircle(12*u,7.8f*u,1.5f*u,paint);
                     break;
+                case "moon":
+                    p.moveTo(20*u,15.5f*u);
+                    p.cubicTo(16.5f*u,19.5f*u,10*u,20.5f*u,6.5f*u,17*u);
+                    p.cubicTo(3.5f*u,14*u,3.8f*u,8.5f*u,7*u,5.5f*u);
+                    p.cubicTo(8.5f*u,4.2f*u,10.5f*u,3.6f*u,12.5f*u,3.8f*u);
+                    p.cubicTo(10*u,6.5f*u,10.2f*u,10.5f*u,12.8f*u,13.2f*u);
+                    p.cubicTo(14.8f*u,15.3f*u,17.5f*u,15.8f*u,20*u,15.5f*u);
+                    p.close(); canvas.drawPath(p, paint);
+                    break;
+                case "sun":
+                    canvas.drawCircle(12*u,12*u,4.2f*u,paint);
+                    for (int i = 0; i < 8; i++) {
+                        double a = i * Math.PI / 4;
+                        canvas.drawLine(
+                                12*u + (float) (6.6*u * Math.cos(a)),
+                                12*u + (float) (6.6*u * Math.sin(a)),
+                                12*u + (float) (9.2*u * Math.cos(a)),
+                                12*u + (float) (9.2*u * Math.sin(a)), paint);
+                    }
+                    break;
+                case "megaphone":
+                    p.moveTo(4*u,10*u); p.lineTo(4*u,15*u); p.lineTo(7*u,15*u);
+                    p.lineTo(18*u,20*u); p.lineTo(18*u,5*u); p.lineTo(7*u,10*u); p.close();
+                    canvas.drawPath(p, paint);
+                    p.reset(); p.moveTo(7*u,15*u); p.lineTo(8.5f*u,20.5f*u);
+                    p.moveTo(20.5f*u,9*u); p.cubicTo(22*u,11*u,22*u,14*u,20.5f*u,16*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "play":
+                    p.moveTo(7*u,4.5f*u); p.lineTo(19.5f*u,12*u); p.lineTo(7*u,19.5f*u); p.close();
+                    canvas.drawPath(p, paint);
+                    break;
+                case "pause":
+                    p.moveTo(7.5f*u,5*u); p.lineTo(7.5f*u,19*u);
+                    p.moveTo(16.5f*u,5*u); p.lineTo(16.5f*u,19*u);
+                    paint.setStrokeWidth(3.2f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "stop":
+                    canvas.drawRoundRect(new RectF(6*u,6*u,18*u,18*u), 2*u, 2*u, paint);
+                    break;
+                case "edit":
+                    p.moveTo(4*u,20*u); p.lineTo(5.2f*u,15.8f*u); p.lineTo(16.5f*u,4.5f*u);
+                    p.cubicTo(17.8f*u,3.2f*u,20.8f*u,6.2f*u,19.5f*u,7.5f*u);
+                    p.lineTo(8.2f*u,18.8f*u); p.close();
+                    canvas.drawPath(p, paint);
+                    p.reset(); p.moveTo(14.5f*u,6.5f*u); p.lineTo(17.5f*u,9.5f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "fingerprint":
+                    p.moveTo(6*u,10*u); p.cubicTo(6.5f*u,6*u,17.5f*u,6*u,18*u,10.5f*u);
+                    p.cubicTo(18.4f*u,14.5f*u,17.8f*u,18*u,16.8f*u,20.5f*u);
+                    p.moveTo(9.2f*u,11*u); p.cubicTo(9.8f*u,8.5f*u,14.2f*u,8.5f*u,14.8f*u,11.5f*u);
+                    p.cubicTo(15.2f*u,15*u,14.8f*u,18.5f*u,13.8f*u,21*u);
+                    p.moveTo(12*u,12*u); p.cubicTo(12.6f*u,15*u,12.2f*u,18*u,11.4f*u,20.8f*u);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "puzzle":
+                    p.moveTo(9*u,4*u); p.lineTo(13*u,4*u);
+                    p.cubicTo(13*u,6.5f*u,15.5f*u,6.5f*u,15.5f*u,8.8f*u);
+                    p.lineTo(20*u,8.8f*u); p.lineTo(20*u,20*u); p.lineTo(4*u,20*u);
+                    p.lineTo(4*u,12.5f*u);
+                    p.cubicTo(6.5f*u,12.5f*u,6.5f*u,9.8f*u,4.5f*u,9.2f*u);
+                    p.cubicTo(6*u,7.5f*u,8*u,7.2f*u,9*u,8.5f*u); p.close();
+                    canvas.drawPath(p, paint);
+                    break;
                 default:
                     canvas.drawCircle(12*u,12*u,7*u,paint);
                     break;
@@ -807,13 +936,58 @@ public class MainActivity extends Activity {
         }
     }
 
-    private TextView text(String s, int sp, int color, boolean bold) {
+    private TextView text(String s, float sp, int color, boolean bold) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLineSpacing(0, 1.14f);
+        if (bold) {
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setLetterSpacing(0.01f);
+        }
         return t;
+    }
+
+    /** Screen title row: crisp icon chip + big title (+ optional subtitle). */
+    private LinearLayout titleRow(String icon, String title, String sub) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(iconChip(icon, 46));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                0, LayoutParams.WRAP_CONTENT, 1f);
+        tp.leftMargin = dp(12);
+        texts.setLayoutParams(tp);
+        texts.addView(tidy(text(title, 24, DARK, true), 1));
+        if (sub != null && !sub.isEmpty()) {
+            TextView st = tidy(text(sub, 13.5f, MUTED, false), 1);
+            st.setPadding(0, dp(2), 0, 0);
+            texts.addView(st);
+        }
+        row.addView(texts);
+        return row;
+    }
+
+    /** Dialog theme follows the app theme (white/black, crisp text). */
+    private int dialogTheme() {
+        return darkTheme ? R.style.Theme_TeleSpace_DialogDark
+                : R.style.Theme_TeleSpace_Dialog;
+    }
+
+    /** Styled input for dialogs (same crisp field as the login screens). */
+    private EditText dialogInput(String hint) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setTextSize(16);
+        e.setTextColor(DARK);
+        e.setHintTextColor(MUTED);
+        e.setBackground(roundStroke(CARD, LINE, 1.25f, 12));
+        e.setPadding(dp(14), dp(12), dp(14), dp(12));
+        e.setSingleLine(true);
+        return e;
     }
 
     /** Keep long row text tidy: ellipsis instead of pushing/clipping. */
@@ -829,13 +1003,11 @@ public class MainActivity extends Activity {
         b.setTextSize(16);
         b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{BLUE, Color.parseColor(darkTheme ? "#1D6FA8" : "#54C3F5")});
-        bg.setCornerRadius(dp(16));
-        b.setBackground(bg);
+        b.setBackground(round(BUTTON_BLUE, 16));
+        b.setLetterSpacing(0.02f);
         pressable(b);
         b.setStateListAnimator(null);
-        b.setElevation(dp(3));
+        b.setElevation(0);
         b.setAllCaps(false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
@@ -851,8 +1023,9 @@ public class MainActivity extends Activity {
         e.setTextColor(DARK);
         e.setHintTextColor(MUTED);
         e.setInputType(inputType);
-        e.setBackground(roundStroke(CARD, LINE, 1, 14));
+        e.setBackground(roundStroke(CARD, LINE, 1.25f, 14));
         e.setPadding(dp(16), dp(14), dp(16), dp(14));
+        e.setMinHeight(dp(56));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(12);
@@ -871,10 +1044,10 @@ public class MainActivity extends Activity {
     private ImageView logoView(int sizeDp) {
         ImageView iv = new ImageView(this);
         iv.setImageResource(R.mipmap.ic_launcher);
-        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        iv.setBackground(round(CARD, Math.max(10, sizeDp / 4)));
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setBackground(roundStroke(Color.WHITE, Color.parseColor("#B9CFE2"), 1, Math.max(10, sizeDp / 4)));
         iv.setClipToOutline(true);
-        iv.setElevation(dp(3));
+        iv.setElevation(0);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp));
         lp.gravity = Gravity.CENTER_HORIZONTAL;
         iv.setLayoutParams(lp);
@@ -897,12 +1070,13 @@ public class MainActivity extends Activity {
         m.setGravity(Gravity.CENTER);
         root.addView(m);
         ProgressBar pb = new ProgressBar(this);
+        pb.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(42), dp(42));
         lp.gravity = Gravity.CENTER_HORIZONTAL;
         lp.topMargin = dp(22);
         pb.setLayoutParams(lp);
         root.addView(pb);
-        TextView v = text("Version 1.3", 13, MUTED, false);
+        TextView v = text("Version 1.4", 13, MUTED, false);
         v.setGravity(Gravity.CENTER);
         v.setPadding(0, dp(18), 0, 0);
         root.addView(v);
@@ -934,7 +1108,7 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, dp(14), 0, dp(4));
         root.addView(title);
-        TextView sub = text("Log in with your Telegram number", 15, MUTED, false);
+        TextView sub = text("Log in with your Telegram number", 15.5f, MUTED, true);
         sub.setGravity(Gravity.CENTER);
         root.addView(sub);
 
@@ -950,7 +1124,7 @@ public class MainActivity extends Activity {
         LinearLayout countryRow = new LinearLayout(this);
         countryRow.setOrientation(LinearLayout.HORIZONTAL);
         countryRow.setGravity(Gravity.CENTER_VERTICAL);
-        countryRow.setBackground(roundStroke(Color.WHITE, Color.parseColor("#D6E4F0"), 1, 14));
+        countryRow.setBackground(roundStroke(CARD, LINE, 1.25f, 14));
         countryRow.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams crp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -958,7 +1132,7 @@ public class MainActivity extends Activity {
         countryRow.setLayoutParams(crp);
         TextView countryLabel = text(selectedCountryName, 16, DARK, false);
         countryLabel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView codeLabel = text(selectedCountryCode + "  ▾", 16, BLUE, true);
+        TextView codeLabel = text(selectedCountryCode + "  ▾", 16, ACCENT, true);
         countryRow.addView(countryLabel);
         countryRow.addView(codeLabel);
         countryRow.setOnClickListener(v -> showCountryPicker(countryLabel, codeLabel));
@@ -988,11 +1162,11 @@ public class MainActivity extends Activity {
         root.addView(next);
 
         TextView note = text("A login code will be sent to your Telegram app.\nYour files stay in your own Telegram (Saved Messages).",
-                13, MUTED, false);
+                13.5f, MUTED, false);
         note.setGravity(Gravity.CENTER);
         note.setPadding(0, dp(18), 0, 0);
         root.addView(note);
-        TextView v = text("TeleSpace  •  Version 1.3", 12, MUTED, false);
+        TextView v = text("TeleSpace  •  Version 1.4", 12.5f, MUTED, true);
         v.setGravity(Gravity.CENTER);
         v.setPadding(0, dp(10), 0, 0);
         root.addView(v);
@@ -1000,8 +1174,7 @@ public class MainActivity extends Activity {
     }
 
     private void showCountryPicker(TextView countryLabel, TextView codeLabel) {
-        EditText search = new EditText(this);
-        search.setHint("Search country…");
+        EditText search = dialogInput("Search country…");
         ListView list = new ListView(this);
         ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1,
                 new ArrayList<>(java.util.Arrays.asList(Countries.LIST)));
@@ -1012,7 +1185,7 @@ public class MainActivity extends Activity {
         box.addView(search);
         box.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(420)));
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this, dialogTheme())
                 .setTitle("Select country")
                 .setView(box)
                 .setNegativeButton("Close", null)
@@ -1064,7 +1237,7 @@ public class MainActivity extends Activity {
         root.addView(next);
         Button resend = new Button(this);
         resend.setText("Resend code");
-        resend.setTextColor(BLUE);
+        resend.setTextColor(ACCENT);
         resend.setBackgroundColor(Color.TRANSPARENT);
         resend.setAllCaps(false);
         resend.setOnClickListener(v -> send(new TdApi.ResendAuthenticationCode(null),
@@ -1200,16 +1373,21 @@ public class MainActivity extends Activity {
             catch (Exception ignored) { BLUE = BRAND_BLUE; }
         }
         if (darkTheme) {
-            BG = Color.parseColor("#0E1621"); CARD = Color.parseColor("#17212B");
-            DARK = Color.parseColor("#FFFFFF"); MUTED = Color.parseColor("#8A9BAE");
-            LINE = Color.parseColor("#2B3A4A");
+            BG = Color.BLACK; CARD = Color.parseColor("#12161B");
+            DARK = Color.parseColor("#FFFFFF"); MUTED = Color.parseColor("#D9E2EC");
+            LINE = Color.parseColor("#33424F");
+            ACCENT = Color.parseColor("#63C7F7");
         } else {
-            BG = Color.parseColor("#F2F7FC"); CARD = Color.WHITE;
-            DARK = Color.parseColor("#17212B"); MUTED = Color.parseColor("#708499");
-            LINE = Color.parseColor("#D6E4F0");
+            BG = Color.WHITE; CARD = Color.WHITE;
+            DARK = Color.BLACK; MUTED = Color.parseColor("#1A1A1A");
+            LINE = Color.parseColor("#B9CFE2");
+            ACCENT = Color.parseColor("#0A6EA8");
+        }
+        if (prefs().getBoolean("dynamic_colors", false) && Build.VERSION.SDK_INT >= 31) {
+            ACCENT = BLUE;
         }
         try {
-            getWindow().setStatusBarColor(BLUE);
+            getWindow().setStatusBarColor(BUTTON_BLUE);
             getWindow().setNavigationBarColor(BG);
         } catch (Exception ignored) { }
     }
@@ -1218,9 +1396,8 @@ public class MainActivity extends Activity {
 
     private void animateIn(View v) {
         if (v == null || !animationsOn()) return;
-        v.setAlpha(0f);
-        v.setTranslationY(dp(16));
-        v.animate().alpha(1f).translationY(0f).setDuration(240).start();
+        v.setTranslationY(dp(10));
+        v.animate().translationY(0f).setDuration(180).start();
     }
 
     /** File name as shown in lists — honours Show File Extensions. */
@@ -1287,7 +1464,7 @@ public class MainActivity extends Activity {
         root.addView(contentBox);
         navBar = new LinearLayout(this);
         navBar.setOrientation(LinearLayout.HORIZONTAL);
-        navBar.setBackground(roundStroke(CARD, LINE, 1, 0));
+        navBar.setBackground(roundStroke(CARD, LINE, 1.25f, 0));
         navBar.setPadding(dp(6), dp(6), dp(6), dp(8));
         root.addView(navBar);
         setContentView(root);
@@ -1299,7 +1476,7 @@ public class MainActivity extends Activity {
         if (navBar == null) return;
         navBar.removeAllViews();
         navBar.setBackground(roundStroke(CARD, LINE, 1, 0));
-        navBar.setElevation(dp(10));
+        navBar.setElevation(0);
         String[][] tabs = {{"home", "Home"}, {"internal", "Internal"},
                 {"cloud", "Cloud"}, {"tools", "Tools"}};
         for (String[] t : tabs) {
@@ -1313,21 +1490,17 @@ public class MainActivity extends Activity {
             cell.setLayoutParams(clp);
             cell.setPadding(0, dp(7), 0, dp(6));
             if (active) {
-                GradientDrawable pill = new GradientDrawable(
-                        GradientDrawable.Orientation.LEFT_RIGHT,
-                        new int[]{BLUE, Color.parseColor(darkTheme ? "#1D6FA8" : "#54C3F5")});
-                pill.setCornerRadius(dp(20));
-                cell.setBackground(pill);
-                cell.setElevation(dp(5));
+                cell.setBackground(round(BUTTON_BLUE, 20));
+                cell.setElevation(0);
             } else {
-                cell.setBackground(round(chipColor(), 20));
+                cell.setBackground(round(Color.TRANSPARENT, 20));
             }
             pressable(cell);
             NavIconView icon = new NavIconView(this, t[0],
                     active ? Color.WHITE : MUTED, active);
-            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(27), dp(27)));
+            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(28), dp(28)));
             cell.addView(icon);
-            TextView label = text(t[1], 12, active ? Color.WHITE : MUTED, active);
+            TextView label = text(t[1], 12.5f, active ? Color.WHITE : MUTED, true);
             label.setGravity(Gravity.CENTER);
             label.setPadding(0, dp(3), 0, 0);
             cell.addView(label);
@@ -1372,7 +1545,7 @@ public class MainActivity extends Activity {
             float w = getWidth(), h = getHeight();
             float u = Math.min(w, h) / 24f;
             paint.setColor(color);
-            paint.setStrokeWidth(1.9f * u);
+            paint.setStrokeWidth(2.15f * u);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setStyle(filled ? Paint.Style.FILL : Paint.Style.STROKE);
@@ -1466,8 +1639,8 @@ public class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(roundStroke(CARD, LINE, 1, 22));
-        c.setElevation(dp(2));
+        c.setBackground(roundStroke(CARD, LINE, 1.25f, 20));
+        c.setElevation(0);
         c.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -1490,14 +1663,14 @@ public class MainActivity extends Activity {
             row.addView(iconChip(title.substring(0, sp), 34));
             shown = title.substring(sp + 1);
         }
-        TextView t = tidy(text(shown, 18, DARK, true), 1);
+        TextView t = tidy(text(shown, 18.5f, DARK, true), 1);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = dp(10);
         t.setLayoutParams(tlp);
         row.addView(t);
         if (action != null) {
-            TextView a = tidy(text(action, 14, BLUE, true), 1);
+            TextView a = tidy(text(action, 14.5f, ACCENT, true), 1);
             a.setPadding(dp(10), dp(6), dp(4), dp(6));
             if (onAction != null) a.setOnClickListener(v -> onAction.run());
             row.addView(a);
@@ -1522,10 +1695,14 @@ public class MainActivity extends Activity {
         tp.leftMargin = dp(12);
         texts.setLayoutParams(tp);
         texts.addView(tidy(text(title, 16, DARK, true), 1));
-        if (sub != null && !sub.isEmpty()) texts.addView(tidy(text(sub, 13, MUTED, false), 2));
+        if (sub != null && !sub.isEmpty()) {
+            TextView st = tidy(text(sub, 13.5f, MUTED, false), 2);
+            st.setPadding(0, dp(2), 0, 0);
+            texts.addView(st);
+        }
         row.addView(texts);
         if (onClick != null) {
-            row.addView(text("›", 24, MUTED, false));
+            row.addView(text("›", 24, ACCENT, true));
             pressable(row);
             row.setOnClickListener(v -> onClick.run());
         }
@@ -1546,11 +1723,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
         tp.leftMargin = dp(10);
         texts.setLayoutParams(tp);
-        texts.addView(tidy(text(title, 14, DARK, true), 1));
-        if (sub != null && !sub.isEmpty()) texts.addView(tidy(text(sub, 12, MUTED, false), 2));
+        texts.addView(tidy(text(title, 14.5f, DARK, true), 1));
+        if (sub != null && !sub.isEmpty()) {
+            TextView st = tidy(text(sub, 12.5f, MUTED, false), 2);
+            st.setPadding(0, dp(2), 0, 0);
+            texts.addView(st);
+        }
         row.addView(texts);
         if (onClick != null) {
-            row.addView(text("›", 20, MUTED, false));
+            row.addView(text("›", 20, ACCENT, true));
             pressable(row);
             row.setOnClickListener(v -> onClick.run());
         }
@@ -1560,7 +1741,7 @@ public class MainActivity extends Activity {
     private View divider() {
         View v = new View(this);
         v.setBackgroundColor(LINE);
-        v.setLayoutParams(new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(1)));
+        v.setLayoutParams(new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(1.25f)));
         return v;
     }
 
@@ -1582,46 +1763,49 @@ public class MainActivity extends Activity {
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-        greetingView = text(greeting() + " 👋", 15, MUTED, false);
+        greetingView = text(greeting(), 15, MUTED, true);
         titles.addView(greetingView);
-        nameView = text(myName(), 23, DARK, true);
+        nameView = text(myName(), 24, DARK, true);
         nameView.setSingleLine(true);
         nameView.setEllipsize(TextUtils.TruncateAt.END);
         titles.addView(nameView);
         header.addView(titles);
         FrameLayout avatarBox = new FrameLayout(this);
-        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(dp(60), dp(62));
+        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(dp(64), dp(64));
         abp.leftMargin = dp(10);
         abp.rightMargin = 0;
         avatarBox.setLayoutParams(abp);
+        // Designed frame around the profile picture (Khalilur, 2026-12-26):
+        // a clean blue gradient ring flush around the avatar with a thin
+        // white separation line. Frame only — no settings gear/badge
+        // peeking out behind or below the avatar. Tapping the framed
+        // profile still opens Settings.
+        View avatarFrame = new View(this);
+        GradientDrawable ring = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.parseColor("#0D74B2"), BRAND_BLUE,
+                        Color.parseColor("#7ED3F7")});
+        ring.setShape(GradientDrawable.OVAL);
+        avatarFrame.setBackground(ring);
+        avatarBox.addView(avatarFrame, new FrameLayout.LayoutParams(
+                dp(62), dp(62), Gravity.CENTER));
         profileView = new ImageView(this);
         profileView.setImageResource(R.mipmap.ic_launcher);
         profileView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        profileView.setBackground(roundStroke(CARD, BLUE, 2, 30));
+        profileView.setBackground(roundStroke(Color.WHITE, Color.WHITE, 2.5f, 28));
         profileView.setClipToOutline(true);
-        profileView.setElevation(dp(5));
-        // avatar fully inside its box, right-aligned with a 2dp inset so
-        // the ring, green dot and gear badge never clip at the screen edge
-        FrameLayout.LayoutParams pvp = new FrameLayout.LayoutParams(
-                dp(56), dp(56), Gravity.CENTER_VERTICAL | Gravity.END);
-        pvp.rightMargin = dp(2);
-        avatarBox.addView(profileView, pvp);
+        profileView.setElevation(0);
+        // avatar centred inside its frame, fully inside the screen edge
+        avatarBox.addView(profileView, new FrameLayout.LayoutParams(
+                dp(55), dp(55), Gravity.CENTER));
         View dot = new View(this);
-        dot.setBackground(roundStroke(GREEN, CARD, 2, 7));
+        dot.setBackground(roundStroke(GREEN, Color.WHITE, 2, 7));
         FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
                 dp(15), dp(15), Gravity.TOP | Gravity.END);
-        dlp.topMargin = dp(1);
-        dlp.rightMargin = dp(1);
+        dlp.topMargin = dp(2);
+        dlp.rightMargin = dp(2);
         avatarBox.addView(dot, dlp);
-        FrameLayout gearBadge = new FrameLayout(this);
-        gearBadge.setBackground(round(BLUE, 11));
-        gearBadge.setElevation(dp(4));
-        GlyphView gear = new GlyphView(this, "gear", Color.WHITE);
-        gearBadge.addView(gear, new FrameLayout.LayoutParams(
-                dp(15), dp(15), Gravity.CENTER));
-        avatarBox.addView(gearBadge, new FrameLayout.LayoutParams(
-                dp(23), dp(23), Gravity.BOTTOM | Gravity.START));
-        avatarBox.setContentDescription("Settings");
+                avatarBox.setContentDescription("Settings");
         pressable(avatarBox);
         avatarBox.setOnClickListener(v -> {
             if (animationsOn()) {
@@ -1639,17 +1823,17 @@ public class MainActivity extends Activity {
         LinearLayout searchBox = new LinearLayout(this);
         searchBox.setOrientation(LinearLayout.HORIZONTAL);
         searchBox.setGravity(Gravity.CENTER_VERTICAL);
-        searchBox.setBackground(roundStroke(CARD, LINE, 1, 18));
+        searchBox.setBackground(roundStroke(CARD, LINE, 1.25f, 18));
         searchBox.setPadding(dp(16), dp(4), dp(6), dp(4));
         LinearLayout.LayoutParams sbp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         sbp.topMargin = dp(16);
         searchBox.setLayoutParams(sbp);
-        GlyphView searchIcon = new GlyphView(this, "search", MUTED);
+        GlyphView searchIcon = new GlyphView(this, "search", ACCENT);
         searchBox.addView(searchIcon, new LinearLayout.LayoutParams(dp(22), dp(22)));
         EditText search = new EditText(this);
         search.setHint("Search files, photos…");
-        search.setTextSize(15);
+        search.setTextSize(15.5f);
         search.setTextColor(DARK);
         search.setHintTextColor(MUTED);
         search.setBackgroundColor(Color.TRANSPARENT);
@@ -1665,26 +1849,22 @@ public class MainActivity extends Activity {
         LinearLayout cloud = new LinearLayout(this);
         cloud.setOrientation(LinearLayout.VERTICAL);
         cloud.setGravity(Gravity.CENTER);
-        GradientDrawable oval = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.parseColor(darkTheme ? "#12324A" : "#EAF6FE"),
-                        Color.parseColor(darkTheme ? "#17212B" : "#FFFFFF")});
-        oval.setCornerRadius(dp(56));
-        oval.setStroke(dp(2), BLUE);
+        GradientDrawable oval = roundStroke(Color.WHITE, BUTTON_BLUE, 2, 36);
         cloud.setBackground(oval);
         cloud.setPadding(dp(24), dp(22), dp(24), dp(20));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         cp.topMargin = dp(18);
         cloud.setLayoutParams(cp);
-        cloud.addView(logoView(56));
-        TextView cloudTitle = text("Telegram Cloud", 25, DARK, true);
+        cloud.addView(logoView(64));
+        TextView cloudTitle = text("Telegram Cloud", 25, Color.BLACK, true);
         cloudTitle.setGravity(Gravity.CENTER);
         cloudTitle.setPadding(0, dp(8), 0, dp(2));
         cloud.addView(cloudTitle);
-        cloudStatsView = text(cloudStatsText(), 14, MUTED, false);
+        cloudStatsView = text(cloudStatsText(), 14.5f, Color.parseColor("#1A1A1A"), true);
         cloudStatsView.setGravity(Gravity.CENTER);
         cloud.addView(cloudStatsView);
-        TextView folderSummary = text(folderSummaryText(), 13, MUTED, false);
+        TextView folderSummary = text(folderSummaryText(), 13.5f, Color.parseColor("#1A1A1A"), false);
         folderSummary.setGravity(Gravity.CENTER);
         folderSummary.setPadding(0, dp(4), 0, 0);
         cloud.addView(folderSummary);
@@ -1740,15 +1920,15 @@ public class MainActivity extends Activity {
             if (it.starred) starredCount++;
         }
         lib.addView(menuRow("🖼️", "Photos & Videos",
-                "Cloud photos & videos  •  " + mediaCount + "items", () -> openLibrary("media")));
+                "Cloud photos & videos  •  " + mediaCount + " items", () -> openLibrary("media")));
         lib.addView(divider());
         lib.addView(menuRow("🎵", "Music",
-                "Cloud audio and music  •  " + musicCount + "items", () -> openLibrary("music")));
+                "Cloud audio and music  •  " + musicCount + " items", () -> openLibrary("music")));
         lib.addView(divider());
         lib.addView(menuRow("👥", "People", "People from your Telegram chats and their media", this::openPeople));
         lib.addView(divider());
         lib.addView(menuRow("⭐", "Starred",
-                "Starred files  •  " + starredCount + "items", () -> openLibrary("starred")));
+                "Starred files  •  " + starredCount + " items", () -> openLibrary("starred")));
         lib.addView(divider());
         lib.addView(menuRow("✨", "Smart Albums", "Auto albums by date and type", this::openSmartAlbums));
         lib.addView(divider());
@@ -1784,7 +1964,7 @@ public class MainActivity extends Activity {
         prem.addView(menuRow("🔁", "Transfer Queue", "Upload/download status", this::openTransfers));
         col.addView(prem);
 
-        TextView footer = text("TeleSpace Cloud  •  Version 1.3", 12, MUTED, false);
+        TextView footer = text("TeleSpace Cloud  •  Version 1.4", 12.5f, MUTED, true);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(22), 0, 0);
         col.addView(footer);
@@ -1796,8 +1976,8 @@ public class MainActivity extends Activity {
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER);
         cell.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-        cell.addView(iconChip(icon, 54, BLUE, Color.WHITE));
-        TextView lb = text(label, 14, DARK, true);
+        cell.addView(iconChip(icon, 54, BUTTON_BLUE, Color.WHITE));
+        TextView lb = text(label, 14, Color.BLACK, true);
         lb.setGravity(Gravity.CENTER);
         lb.setPadding(0, dp(6), 0, 0);
         cell.addView(lb);
@@ -1809,16 +1989,14 @@ public class MainActivity extends Activity {
     private Button smallButton(String label) {
         Button b = new Button(this);
         b.setText(label);
-        b.setTextSize(14);
+        b.setTextSize(14.5f);
         b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{BLUE, Color.parseColor(darkTheme ? "#1D6FA8" : "#54C3F5")});
-        bg.setCornerRadius(dp(12));
-        b.setBackground(bg);
+        b.setBackground(round(BUTTON_BLUE, 12));
+        b.setLetterSpacing(0.02f);
         pressable(b);
         b.setStateListAnimator(null);
-        b.setElevation(dp(2));
+        b.setElevation(0);
         b.setPadding(dp(18), 0, dp(18), 0);
         b.setMinWidth(dp(84));
         b.setAllCaps(false);
@@ -1842,7 +2020,7 @@ public class MainActivity extends Activity {
             int n = 0;
             for (DriveItem it : allItems) if (f.name.equals(it.folder) && !it.trash && !it.vault) n++;
             if (sb.length() > 0) sb.append("  •  ");
-            sb.append("📁 ").append(f.name).append(" (").append(n).append(")");
+            sb.append(f.name).append(" (").append(n).append(")");
             if (sb.length() > 90) { sb.append(" …"); break; }
         }
         return sb.toString();
@@ -1903,7 +2081,7 @@ public class MainActivity extends Activity {
         int n = 0; long size = 0;
         for (DriveItem it : allItems) if (f.name.equals(it.folder)) { n++; size += Math.max(0, it.size); }
         String sub = f.chatId != 0
-                ? ("group".equals(f.type) ? "👥 Group: " : "📣 Channel: ") + f.chatTitle
+                ? ("group".equals(f.type) ? "Group: " : "Channel: ") + f.chatTitle
                 : n + " files  •  " + humanSize(size);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1915,10 +2093,12 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
         tp.leftMargin = dp(12);
         texts.setLayoutParams(tp);
-        texts.addView(text(f.name, 16, DARK, true));
-        texts.addView(text(sub, 13, MUTED, false));
+        texts.addView(tidy(text(f.name, 16, DARK, true), 1));
+        TextView fsub = tidy(text(sub, 13.5f, MUTED, false), 1);
+        fsub.setPadding(0, dp(2), 0, 0);
+        texts.addView(fsub);
         row.addView(texts);
-        TextView more = text("⋯", 22, MUTED, true);
+        TextView more = text("⋯", 22, ACCENT, true);
         more.setPadding(dp(12), dp(8), dp(6), dp(8));
         more.setOnClickListener(v -> folderOptions(f));
         row.addView(more);
@@ -1929,7 +2109,7 @@ public class MainActivity extends Activity {
 
     private void folderOptions(Folder f) {
         String[] opts = {"Open", "Change color", "Rename", "Upload to folder", "Delete folder"};
-        new AlertDialog.Builder(this).setTitle("📁 " + f.name)
+        new AlertDialog.Builder(this, dialogTheme()).setTitle(f.name)
                 .setItems(opts, (d, w) -> {
                     if (w == 0) openFolderView(f);
                     else if (w == 1) pickFolderColor(f, null);
@@ -1967,15 +2147,15 @@ public class MainActivity extends Activity {
             }
             grid.addView(row);
         }
-        holder[0] = new AlertDialog.Builder(this).setTitle("Choose folder color")
+        holder[0] = new AlertDialog.Builder(this, dialogTheme()).setTitle("Choose folder color")
                 .setView(grid).setNegativeButton("Cancel", null).create();
         holder[0].show();
     }
 
     private void renameFolder(Folder f) {
-        EditText name = new EditText(this);
+        EditText name = dialogInput("");
         name.setText(f.name);
-        new AlertDialog.Builder(this).setTitle("Rename folder").setView(name)
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("Rename folder").setView(name)
                 .setPositiveButton("Save", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (n.isEmpty() || n.equals(f.name)) return;
@@ -1993,7 +2173,7 @@ public class MainActivity extends Activity {
     }
 
     private void deleteFolder(Folder f) {
-        new AlertDialog.Builder(this).setTitle("Delete folder?")
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("Delete folder?")
                 .setMessage("“" + f.name + "” folder will be removed from the list, but the files inside will stay in the cloud.")
                 .setPositiveButton("Delete", (d, w) -> {
                     List<Folder> list = folders();
@@ -2007,14 +2187,13 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(10), dp(20), dp(4));
-        EditText name = new EditText(this);
-        name.setHint("Folder name");
+        EditText name = dialogInput("Folder name");
         box.addView(name);
         TextView note = text("Create as many folders as you like. Give each one its own color.\nYou can also link a folder to a Telegram group or channel — files will then go to and come from that group/channel.",
                 13, MUTED, false);
         note.setPadding(0, dp(10), 0, 0);
         box.addView(note);
-        new AlertDialog.Builder(this).setTitle("New folder").setView(box)
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("New folder").setView(box)
                 .setPositiveButton("General folder", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (!validNewFolder(n)) return;
@@ -2079,8 +2258,8 @@ public class MainActivity extends Activity {
             return;
         }
         String[] names = new String[chats.size()];
-        for (int i = 0; i < chats.size(); i++) names[i] = ("channel".equals(type) ? "📣 " : "👥 ") + chats.get(i).chatTitle;
-        new AlertDialog.Builder(this)
+        for (int i = 0; i < chats.size(); i++) names[i] = ("channel".equals(type) ? "Channel: " : "Group: ") + chats.get(i).chatTitle;
+        new AlertDialog.Builder(this, dialogTheme())
                 .setTitle("channel".equals(type) ? "Choose a channel" : "Choose a group")
                 .setItems(names, (d, w) -> {
                     Folder f = new Folder(folderName, FOLDER_COLORS[folders().size() % FOLDER_COLORS.length]);
@@ -2098,15 +2277,11 @@ public class MainActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = text("←", 26, BLUE, true);
+        TextView back = text("←", 26, ACCENT, true);
         back.setPadding(0, dp(4), dp(14), dp(4));
         back.setOnClickListener(v -> { openFolder = null; showTab(currentTab); });
         head.addView(back);
-        TextView ic = text("📁", 24, Color.WHITE, false);
-        ic.setGravity(Gravity.CENTER);
-        ic.setBackground(round(f.color, 14));
-        ic.setLayoutParams(new LinearLayout.LayoutParams(dp(50), dp(50)));
-        head.addView(ic);
+        head.addView(iconChip("📁", 50, f.color, Color.WHITE));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
@@ -2114,7 +2289,7 @@ public class MainActivity extends Activity {
         texts.setLayoutParams(tp);
         texts.addView(text(f.name, 21, DARK, true));
         texts.addView(text(f.chatId != 0
-                ? ("group".equals(f.type) ? "👥 Group: " : "📣 Channel: ") + f.chatTitle
+                ? ("group".equals(f.type) ? "Group: " : "Channel: ") + f.chatTitle
                 : "Telegram Cloud folder", 13, MUTED, false));
         head.addView(texts);
         col.addView(head);
@@ -2125,11 +2300,11 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         bp.topMargin = dp(16);
         btns.setLayoutParams(bp);
-        Button up = smallButton("⬆️ Upload");
+        Button up = smallButton("Upload");
         up.setLayoutParams(new LinearLayout.LayoutParams(0, dp(46), 1f));
         up.setOnClickListener(v -> pickFiles(f));
         btns.addView(up);
-        Button sync = smallButton("🔄 Sync");
+        Button sync = smallButton("Sync");
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(46), 1f);
         sp.leftMargin = dp(10);
         sync.setLayoutParams(sp);
@@ -2156,7 +2331,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView loadingText() {
-        TextView t = text("Loading…", 15, MUTED, false);
+        TextView t = text("Loading…", 15.5f, MUTED, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, dp(30), 0, dp(10));
         return t;
@@ -2180,8 +2355,7 @@ public class MainActivity extends Activity {
 
     private View buildCloud() {
         LinearLayout col = new LinearLayout(this);
-        col.addView(text("☁️ Cloud", 26, DARK, true));
-        col.addView(text(myName() + "  •  Telegram Cloud", 14, MUTED, false));
+        col.addView(titleRow("☁️", "Cloud", myName() + "  •  Telegram Cloud"));
 
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
@@ -2189,11 +2363,11 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         bp.topMargin = dp(16);
         btns.setLayoutParams(bp);
-        Button up = smallButton("⬆️ Upload");
+        Button up = smallButton("Upload");
         up.setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1f));
         up.setOnClickListener(v -> pickFiles(null));
         btns.addView(up);
-        Button nf = smallButton("＋ New Folder");
+        Button nf = smallButton("New Folder");
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, dp(48), 1f);
         np.leftMargin = dp(10);
         nf.setLayoutParams(np);
@@ -2220,13 +2394,14 @@ public class MainActivity extends Activity {
         LinearLayout searchBox = new LinearLayout(this);
         searchBox.setOrientation(LinearLayout.HORIZONTAL);
         searchBox.setGravity(Gravity.CENTER_VERTICAL);
-        searchBox.setBackground(roundStroke(CARD, LINE, 1, 18));
+        searchBox.setBackground(roundStroke(CARD, LINE, 1.25f, 18));
         searchBox.setPadding(dp(16), dp(4), dp(6), dp(4));
-        searchBox.addView(text("🔍", 17, MUTED, false));
+        searchBox.addView(new GlyphView(this, "search", ACCENT),
+                new LinearLayout.LayoutParams(dp(22), dp(22)));
         EditText search = new EditText(this);
         search.setHint("Search cloud…");
         search.setText(cloudSearch);
-        search.setTextSize(15);
+        search.setTextSize(15.5f);
         search.setTextColor(DARK);
         search.setHintTextColor(MUTED);
         search.setBackgroundColor(Color.TRANSPARENT);
@@ -2246,8 +2421,8 @@ public class MainActivity extends Activity {
         chipRowLocal.setPadding(0, dp(14), 0, dp(4));
         String[] filters = {"All", "Photos", "Videos", "Audio", "Documents", "Apps", "Archive", "Folders"};
         for (String flt : filters) {
-            TextView c = text(flt, 14, flt.equals(cloudFilter) ? Color.WHITE : DARK, true);
-            c.setBackground(flt.equals(cloudFilter) ? round(BLUE, 20) : roundStroke(CARD, LINE, 1, 20));
+            TextView c = text(flt, 14.5f, flt.equals(cloudFilter) ? Color.WHITE : DARK, true);
+            c.setBackground(flt.equals(cloudFilter) ? round(BUTTON_BLUE, 20) : roundStroke(CARD, LINE, 1.25f, 20));
             c.setPadding(dp(16), dp(9), dp(16), dp(9));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
@@ -2265,17 +2440,17 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         vtp.topMargin = dp(12);
         viewTools.setLayoutParams(vtp);
-        Button gridBtn = smallButton(gridMode ? "☰ List" : "▦ Grid");
+        Button gridBtn = smallButton(gridMode ? "List view" : "Grid view");
         gridBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(42), 1f));
         gridBtn.setOnClickListener(v -> { gridMode = !gridMode; showTab("cloud"); });
         viewTools.addView(gridBtn);
-        Button sortBtn = smallButton("↕️ Sort: " + sortMode);
+        Button sortBtn = smallButton("Sort: " + sortMode);
         LinearLayout.LayoutParams sobp = new LinearLayout.LayoutParams(0, dp(42), 1f);
         sobp.leftMargin = dp(8);
         sortBtn.setLayoutParams(sobp);
         sortBtn.setOnClickListener(v -> {
             String[] modes = {"Date", "Name", "Size"};
-            new AlertDialog.Builder(this).setTitle("Sort")
+            new AlertDialog.Builder(this, dialogTheme()).setTitle("Sort")
                     .setItems(modes, (d, w) -> { sortMode = modes[w]; showTab("cloud"); }).show();
         });
         viewTools.addView(sortBtn);
@@ -2346,7 +2521,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView emptyText(String s) {
-        TextView t = text(s, 15, MUTED, false);
+        TextView t = text(s, 15.5f, MUTED, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(20), dp(30), dp(20), dp(10));
         return t;
@@ -2362,7 +2537,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(roundStroke(CARD, LINE, 1, 16));
+        row.setBackground(roundStroke(CARD, LINE, 1.25f, 16));
         row.setPadding(dp(12), dp(11), dp(12), dp(11));
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -2374,19 +2549,21 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
         tp.leftMargin = dp(12);
         texts.setLayoutParams(tp);
-        TextView name = text((it.starred ? "⭐ " : "") + displayName(it.name), 15, DARK, true);
+        TextView name = text((it.starred ? "★ " : "") + displayName(it.name), 15.5f, DARK, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         texts.addView(name);
         String date = new SimpleDateFormat("d MMM yyyy, h:mm a", Locale.US).format(new Date(it.date * 1000L));
         String meta = it.kind + (it.size > 0 ? "  •  " + humanSize(it.size) : "")
-                + (it.folder != null && !it.folder.isEmpty() ? "  •  📁 " + it.folder : "")
+                + (it.folder != null && !it.folder.isEmpty() ? "  •  " + it.folder : "")
                 + "\n" + date + (it.sending ? "  •  Uploading…" : "");
-        texts.addView(text(meta, 12, MUTED, false));
+        TextView metaView = text(meta, 12.5f, MUTED, false);
+        metaView.setPadding(0, dp(2), 0, 0);
+        texts.addView(metaView);
         row.addView(texts);
-        row.addView(text("⋯", 22, MUTED, true));
+        row.addView(text("⋯", 22, ACCENT, true));
         if (selectedIds.contains(it.messageId)) {
-            row.setBackground(roundStroke(Color.parseColor(darkTheme ? "#1D3A52" : "#D8F0FE"), BLUE, 2, 16));
+            row.setBackground(roundStroke(Color.parseColor(darkTheme ? "#1D3A52" : "#D8F0FE"), ACCENT, 2, 16));
         }
         pressable(row);
         row.setOnClickListener(v -> {
@@ -2472,7 +2649,7 @@ public class MainActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView b = text("←", 24, BLUE, true);
+        TextView b = text("←", 24, ACCENT, true);
         b.setGravity(Gravity.CENTER);
         b.setBackground(round(chipColor(), 14));
         b.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
@@ -2523,25 +2700,25 @@ public class MainActivity extends Activity {
     private void showItemActions(DriveItem it) {
         if (it == null) return;
         List<String> options = new ArrayList<>();
-        if (it.fileId != 0) options.add("⬇️ Download");
-        if (it.fileId != 0) options.add("▶️ Download and open");
-        options.add(it.starred ? "☆ Remove star" : "⭐ Star");
-        options.add("📌 Offline Pin");
-        options.add("✏️ Rename");
-        options.add("📁 Move to folder");
-        options.add(it.vault ? "🔓 Remove from Vault" : "🔐 Move to Private Vault");
-        options.add("🕘 Upload a new version (Version)");
-        options.add("🕘 Version history");
-        options.add("↪️ Send to another chat (Share)");
-        options.add("🔗 Create Share Link");
-        options.add("👁️ View preview");
-        if (it.name.contains(".part")) options.add("🧩 Join parts and download");
-        if (it.name.endsWith(".tsenc")) options.add("🔓 Decrypt and download");
-        options.add("📋 Copy name");
-        options.add(it.trash ? "🗑️ Delete permanently"
-                : useRecycleBin() ? "🗑️ Move to Recycle Bin" : "🗑️ Delete");
-        if (it.trash) options.add("↩️ Restore from Recycle Bin");
-        new AlertDialog.Builder(this).setTitle(it.name)
+        if (it.fileId != 0) options.add("Download");
+        if (it.fileId != 0) options.add("Download and open");
+        options.add(it.starred ? "Remove star" : "Star");
+        options.add("Offline Pin");
+        options.add("Rename");
+        options.add("Move to folder");
+        options.add(it.vault ? "Remove from Vault" : "Move to Private Vault");
+        options.add("Upload a new version (Version)");
+        options.add("Version history");
+        options.add("Send to another chat (Share)");
+        options.add("Create Share Link");
+        options.add("View preview");
+        if (it.name.contains(".part")) options.add("Join parts and download");
+        if (it.name.endsWith(".tsenc")) options.add("Decrypt and download");
+        options.add("Copy name");
+        options.add(it.trash ? "Delete permanently"
+                : useRecycleBin() ? "Move to Recycle Bin" : "Delete");
+        if (it.trash) options.add("Restore from Recycle Bin");
+        new AlertDialog.Builder(this, dialogTheme()).setTitle(it.name)
                 .setItems(options.toArray(new String[0]), (d, w) -> {
                     String c = options.get(w);
                     if (c.contains("Download and open")) downloadItem(it, true);
@@ -2550,12 +2727,12 @@ public class MainActivity extends Activity {
                     else if (c.contains("Offline Pin")) pinItem(it);
                     else if (c.contains("Rename")) renameItem(it);
                     else if (c.contains("Move to folder")) moveItem(it);
-                    else if (c.contains("Vault")) { it.vault = !it.vault; editCaption(it); toast(it.vault ? "Moved to Vault 🔐" : "Removed from Vault"); refreshCurrent(); }
+                    else if (c.contains("Vault")) { it.vault = !it.vault; editCaption(it); toast(it.vault ? "Moved to Vault" : "Removed from Vault"); refreshCurrent(); }
                     else if (c.contains("new version")) { versionTarget = it; pickVersionFile(); }
                     else if (c.contains("History")) showVersions(it);
                     else if (c.contains("Share Link")) shareLink(it);
                     else if (c.contains("(Share)")) shareItem(it);
-                    else if (c.contains("Restore")) { it.trash = false; editCaption(it); toast("Restored ↩️"); refreshCurrent(); }
+                    else if (c.contains("Restore")) { it.trash = false; editCaption(it); toast("Restored"); refreshCurrent(); }
                     else if (c.contains("preview")) previewItem(it);
                     else if (c.contains("Join")) downloadParts(it);
                     else if (c.contains("Decrypt")) decryptDownload(it);
@@ -2593,9 +2770,9 @@ public class MainActivity extends Activity {
     }
 
     private void renameItem(DriveItem it) {
-        EditText name = new EditText(this);
+        EditText name = dialogInput("");
         name.setText(it.name);
-        new AlertDialog.Builder(this).setTitle("New name").setView(name)
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("New name").setView(name)
                 .setPositiveButton("Save", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (n.isEmpty()) return;
@@ -2608,14 +2785,14 @@ public class MainActivity extends Activity {
     private void moveItem(DriveItem it) {
         List<Folder> fs = folders();
         List<String> names = new ArrayList<>();
-        names.add("📂 No folder (General)");
-        for (Folder f : fs) if (f.chatId == 0) names.add("📁 " + f.name);
-        names.add("＋ New folder");
-        new AlertDialog.Builder(this).setTitle("Move to which folder?")
+        names.add("No folder (General)");
+        for (Folder f : fs) if (f.chatId == 0) names.add("" + f.name);
+        names.add("New folder");
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("Move to which folder?")
                 .setItems(names.toArray(new String[0]), (d, w) -> {
                     String c = names.get(w);
                     if (c.contains("New")) { createFolderDialog(); return; }
-                    it.folder = c.startsWith("📁 ") ? c.substring(3) : "";
+                    it.folder = c.startsWith("No folder") ? "" : c;
                     editCaption(it);
                     toast("Moved");
                     refreshCurrent();
@@ -2638,7 +2815,7 @@ public class MainActivity extends Activity {
                     Set<String> pins = new LinkedHashSet<>(prefs().getStringSet("pins", new LinkedHashSet<>()));
                     pins.add(it.messageId + "|" + it.name + "|" + dst.getAbsolutePath());
                     prefs().edit().putStringSet("pins", pins).apply();
-                    runOnUiThread(() -> toast("📌 Pinned offline"));
+                    runOnUiThread(() -> toast("Pinned offline"));
                 } catch (Exception e) {
                     runOnUiThread(() -> toast("Pin failed: " + e.getMessage()));
                 }
@@ -2664,7 +2841,7 @@ public class MainActivity extends Activity {
             if (chats.isEmpty()) { toast("No chats found"); return; }
             String[] names = new String[chats.size()];
             for (int i = 0; i < chats.size(); i++) names[i] = chats.get(i).chatTitle;
-            new AlertDialog.Builder(this).setTitle("Where to send?")
+            new AlertDialog.Builder(this, dialogTheme()).setTitle("Where to send?")
                     .setItems(names, (d, w) -> {
                         TdApi.ForwardMessages fn = new TdApi.ForwardMessages();
                         fn.chatId = chats.get(w).chatId;
@@ -2719,11 +2896,11 @@ public class MainActivity extends Activity {
             Runnable move = () -> {
                 it.trash = true;
                 editCaption(it);
-                toast("Moved to Recycle Bin 🗑️");
+                toast("Moved to Recycle Bin");
                 refreshCurrent();
             };
             if (!confirmDeleteOn()) { move.run(); return; }
-            new AlertDialog.Builder(this).setTitle("Move to Recycle Bin?")
+            new AlertDialog.Builder(this, dialogTheme()).setTitle("Move to Recycle Bin?")
                     .setMessage("“" + it.name + "” will go to Recycle Bin — you can restore it later if you want.")
                     .setPositiveButton("Send", (d, w) -> move.run())
                     .setNegativeButton("Cancel", null).show();
@@ -2744,7 +2921,7 @@ public class MainActivity extends Activity {
             }));
         };
         if (!confirmDeleteOn()) { delete.run(); return; }
-        new AlertDialog.Builder(this).setTitle("Delete?")
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("Delete?")
                 .setMessage("“" + it.name + "” will also be permanently deleted from Telegram.")
                 .setPositiveButton("Delete", (d, w) -> delete.run())
                 .setNegativeButton("Cancel", null).show();
@@ -2980,7 +3157,7 @@ public class MainActivity extends Activity {
     private boolean uploadLocalFile(File file, String name, String mime, Folder folder, boolean quiet) {
         if (prefs().getBoolean("wifi_only_upload", false) && !onWifi()) {
             if (!quiet) runOnUiThread(() -> toast(
-                    "Upload on WiFi Only is on — uploads will start when connected to Wi-Fi 📶"));
+                    "Upload on WiFi Only is on — uploads will start when connected to Wi-Fi"));
             return false;
         }
         long limit = me != null && me.isPremium ? 4_000_000_000L : 2_000_000_000L;
@@ -3209,8 +3386,13 @@ public class MainActivity extends Activity {
     }
 
     private void loadProfilePhoto() {
-        if (me == null || me.profilePhoto == null || me.profilePhoto.small == null) return;
-        int fileId = me.profilePhoto.small.id;
+        if (me == null || me.profilePhoto == null) return;
+        // Big profile photo (sharp) instead of the small thumbnail, which
+        // looked blurry stretched over the framed avatar.
+        TdApi.File photoFile = me.profilePhoto.big != null
+                ? me.profilePhoto.big : me.profilePhoto.small;
+        if (photoFile == null) return;
+        int fileId = photoFile.id;
         send(new TdApi.DownloadFile(fileId, 1, 0, 0, true), o -> {
             if (o instanceof TdApi.File) {
                 TdApi.File f = (TdApi.File) o;
@@ -3250,10 +3432,20 @@ public class MainActivity extends Activity {
                 0, LayoutParams.WRAP_CONTENT, 1f);
         tp.leftMargin = dp(12);
         texts.setLayoutParams(tp);
-        texts.addView(text(title, 16, DARK, true));
-        if (sub != null && !sub.isEmpty()) texts.addView(text(sub, 13, MUTED, false));
+        texts.addView(tidy(text(title, 16, DARK, true), 1));
+        if (sub != null && !sub.isEmpty()) {
+            TextView st = tidy(text(sub, 13.5f, MUTED, false), 2);
+            st.setPadding(0, dp(2), 0, 0);
+            texts.addView(st);
+        }
         row.addView(texts);
         Switch sw = new Switch(this);
+        sw.setThumbTintList(new ColorStateList(
+                new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                new int[]{Color.WHITE, darkTheme ? Color.parseColor("#B9CBDC") : Color.WHITE}));
+        sw.setTrackTintList(new ColorStateList(
+                new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                new int[]{BUTTON_BLUE, darkTheme ? Color.parseColor("#38536E") : Color.parseColor("#B9CFE2")}));
         sw.setChecked(prefs().getBoolean(prefKey, def));
         sw.setOnCheckedChangeListener((b, checked) -> {
             prefs().edit().putBoolean(prefKey, checked).apply();
@@ -3293,7 +3485,7 @@ public class MainActivity extends Activity {
         htp.leftMargin = dp(14);
         headTexts.setLayoutParams(htp);
         headTexts.addView(text("TeleSpace Cloud", 20, DARK, true));
-        headTexts.addView(text("Version 1.3  •  TeleSpace Cloud",
+        headTexts.addView(text("Version 1.4  •  TeleSpace Cloud",
                 13, MUTED, false));
         head.addView(headTexts);
         col.addView(head);
@@ -3303,9 +3495,9 @@ public class MainActivity extends Activity {
         LinearLayout appearance = settingsCard();
         appearance.addView(menuRow(darkTheme ? "🌙" : "☀️", "Theme",
                 themeModeLabel() + " — Light / Dark / System", () -> {
-                    String[] modes = {"☀️ Light", "🌙 Dark", "📱 System"};
+                    String[] modes = {"Light", "Dark", "System"};
                     String[] values = {"light", "dark", "system"};
-                    new AlertDialog.Builder(this).setTitle("Choose theme")
+                    new AlertDialog.Builder(this, dialogTheme()).setTitle("Choose theme")
                             .setItems(modes, (d, w) -> {
                                 prefs().edit().putString("theme_mode", values[w])
                                         .putBoolean("dark", "dark".equals(values[w])).apply();
@@ -3328,7 +3520,7 @@ public class MainActivity extends Activity {
         appearance.addView(toggleRow("✨", "Animations",
                 "Smooth animations for screen changes and tabs",
                 "animations", true, checked ->
-                        toast(checked ? "Animations on ✨" : "Animations off")));
+                        toast(checked ? "Animations on" : "Animations off")));
         col.addView(appearance);
 
         // File Management
@@ -3435,7 +3627,7 @@ public class MainActivity extends Activity {
         about.addView(menuRow("✉️", "Contact Support", "mdkholil500a@gmail.com",
                 this::openContactSupport));
         about.addView(divider());
-        about.addView(menuRow("☁️", "About TeleSpace Cloud", "Version 1.3",
+        about.addView(menuRow("☁️", "About TeleSpace Cloud", "Version 1.4",
                 this::openAbout));
         col.addView(about);
 
@@ -3447,7 +3639,7 @@ public class MainActivity extends Activity {
                 this::confirmLogout));
         col.addView(account);
 
-        TextView footer = text("TeleSpace Cloud  •  Version 1.3", 12, MUTED, false);
+        TextView footer = text("TeleSpace Cloud  •  Version 1.4", 12.5f, MUTED, true);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(22), 0, 0);
         col.addView(footer);
@@ -3473,7 +3665,7 @@ public class MainActivity extends Activity {
 
     private void confirmClearDownloadCache() {
         long size = downloadCacheSize();
-        new AlertDialog.Builder(this).setTitle("Clear Download Cache?")
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("Clear Download Cache?")
                 .setMessage(humanSize(size) + " cache will be cleared. Cloud files and "
                         + "Files saved to Downloads won't be deleted.")
                 .setPositiveButton("Clear", (d, w) -> new Thread(() -> {
@@ -3566,7 +3758,7 @@ public class MainActivity extends Activity {
         name.setGravity(Gravity.CENTER);
         name.setPadding(0, dp(14), 0, dp(4));
         c.addView(name);
-        TextView ver = text("Version 1.3", 14, MUTED, false);
+        TextView ver = text("Version 1.4", 14, MUTED, false);
         ver.setGravity(Gravity.CENTER);
         c.addView(ver);
         TextView body = text("\nTurn your Telegram account into cloud storage. "
@@ -3589,7 +3781,7 @@ public class MainActivity extends Activity {
         String tree = prefs().getString("autobackup_tree", "");
         if (tree.isEmpty()) { toast("Choose a sync folder first"); return; }
         if (prefs().getBoolean("wifi_only_upload", false) && !onWifi()) {
-            toast("Upload on WiFi Only is on — will sync when connected to Wi-Fi 📶");
+            toast("Upload on WiFi Only is on — will sync when connected to Wi-Fi");
             return;
         }
         toast("Folder Sync in progress…");
@@ -3641,7 +3833,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmLogout() {
-        new AlertDialog.Builder(this).setTitle("Log out?")
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("Log out?")
                 .setMessage("Your files will stay in Telegram. Log in again with your number to get them back.")
                 .setPositiveButton("Log out", (d, w) -> {
                     homeShown = false;
@@ -3765,7 +3957,7 @@ public class MainActivity extends Activity {
             setPinDialog("Set your Private Vault PIN", pin -> {
                 prefs().edit().putString("vault_pin", pin).apply();
                 vaultUnlocked = true;
-                toast("Vault PIN set 🔐");
+                toast("Vault PIN set");
                 showVaultFiles();
             });
             return;
@@ -3796,10 +3988,9 @@ public class MainActivity extends Activity {
     }
 
     private void setPinDialog(String title, java.util.function.Consumer<String> done) {
-        EditText pin = new EditText(this);
-        pin.setHint("4-8 digit PIN");
+        EditText pin = dialogInput("4-8 digit PIN");
         pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        new AlertDialog.Builder(this).setTitle(title).setView(pin)
+        new AlertDialog.Builder(this, dialogTheme()).setTitle(title).setView(pin)
                 .setPositiveButton("Set", (d, w) -> {
                     String p = pin.getText().toString().trim();
                     if (p.length() < 4) { toast("Enter a PIN of at least 4 digits"); return; }
@@ -3808,10 +3999,9 @@ public class MainActivity extends Activity {
     }
 
     private void enterPinDialog(String title, java.util.function.Consumer<String> done) {
-        EditText pin = new EditText(this);
-        pin.setHint("PIN");
+        EditText pin = dialogInput("PIN");
         pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        new AlertDialog.Builder(this).setTitle(title).setView(pin)
+        new AlertDialog.Builder(this, dialogTheme()).setTitle(title).setView(pin)
                 .setPositiveButton("Open", (d, w) -> done.accept(pin.getText().toString().trim()))
                 .setNegativeButton("Cancel", null).show();
     }
@@ -3839,8 +4029,8 @@ public class MainActivity extends Activity {
         root.addView(unlock);
         if (Build.VERSION.SDK_INT >= 28) {
             Button bio = new Button(this);
-            bio.setText("👆 Unlock with fingerprint");
-            bio.setTextColor(BLUE);
+            bio.setText("Unlock with fingerprint");
+            bio.setTextColor(ACCENT);
             bio.setBackgroundColor(Color.TRANSPARENT);
             bio.setAllCaps(false);
             bio.setOnClickListener(v -> biometricUnlock());
@@ -3904,7 +4094,7 @@ public class MainActivity extends Activity {
         if (!queued.isEmpty()) {
             col.addView(emptyText("In queue: " + queued.size() + " files (they'll remain even if the app is closed)."));
         }
-        Button pause = smallButton(queuePaused ? "▶️ Start Queue" : "⏸️ Pause queue");
+        Button pause = smallButton(queuePaused ? "Start Queue" : "Pause Queue");
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
         pp.topMargin = dp(16);
         pause.setLayoutParams(pp);
@@ -3914,7 +4104,7 @@ public class MainActivity extends Activity {
             openTransfers();
         });
         col.addView(pause);
-        Button refresh = smallButton("🔄 Check again");
+        Button refresh = smallButton("Check Again");
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
         rp.topMargin = dp(16);
         refresh.setLayoutParams(rp);
@@ -3950,7 +4140,7 @@ public class MainActivity extends Activity {
         if (first) list.addView(emptyText("No files in the cloud yet."));
         col.addView(list);
         LinearLayout phone = card();
-        phone.addView(text("💾 Phone Storage", 16, DARK, true));
+        phone.addView(text("Phone Storage", 16, DARK, true));
         phone.addView(storageBarView());
         col.addView(phone);
         showSubScreen(scrollPage(col), () -> showTab(currentTab));
@@ -3977,7 +4167,7 @@ public class MainActivity extends Activity {
             for (long v : data.values()) total += v;
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             if (total == 0) {
-                paint.setColor(MUTED); paint.setTextSize(dp(15));
+                paint.setColor(MUTED); paint.setTextSize(dp(15.5f));
                 paint.setTextAlign(Paint.Align.CENTER);
                 canvas.drawText("No information", getWidth() / 2f, getHeight() / 2f, paint);
                 return;
@@ -3998,7 +4188,7 @@ public class MainActivity extends Activity {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(DARK);
             paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(dp(17));
+            paint.setTextSize(dp(18));
             paint.setTypeface(Typeface.DEFAULT_BOLD);
             canvas.drawText(humanSize(total), cx, cy + dp(6), paint);
         }
@@ -4065,8 +4255,8 @@ public class MainActivity extends Activity {
                         || n.endsWith(".xls") || n.endsWith(".xlsx") || n.endsWith(".ppt")
                         || n.endsWith(".pptx") || n.endsWith(".txt")) docs++;
             }
-            String s = "🖼️ Photos " + photos + "   🎬 Videos " + videos + "   🎵 Audio " + audios
-                    + "\n📄 Documents " + docs + "   📱 Apps (APK) " + apps + "   🗜️ Archives " + archives;
+            String s = "Photos " + photos + "   •   Videos " + videos + "   •   Audio " + audios
+                    + "\nDocuments " + docs + "   •   Apps (APK) " + apps + "   •   Archives " + archives;
             runOnUiThread(() -> target.setText(s));
         }).start();
     }
@@ -4099,16 +4289,16 @@ public class MainActivity extends Activity {
             long total = stat.getTotalBytes();
             long free = stat.getAvailableBytes();
             long used = total - free;
-            box.addView(text("Used " + humanSize(used) + "  •  free " + humanSize(free)
-                    + "  •  Total " + humanSize(total), 14, DARK, true));
+            box.addView(text("Used " + humanSize(used) + "  •  Free " + humanSize(free)
+                    + "  •  Total " + humanSize(total), 14.5f, DARK, true));
             LinearLayout bar = new LinearLayout(this);
             bar.setOrientation(LinearLayout.HORIZONTAL);
-            bar.setBackground(round(LINE, 8));
+            bar.setBackground(round(blend(LINE, CARD, 0.55f), 8));
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(14));
             bp.topMargin = dp(10);
             bar.setLayoutParams(bp);
             View usedView = new View(this);
-            usedView.setBackground(round(BLUE, 8));
+            usedView.setBackground(round(BUTTON_BLUE, 8));
             float frac = total > 0 ? (float) used / total : 0;
             usedView.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, Math.max(frac, 0.01f)));
             bar.addView(usedView);
@@ -4126,8 +4316,7 @@ public class MainActivity extends Activity {
         showHidden = prefs().getBoolean("show_hidden_files", false);
         if (localDir == null) localDir = Environment.getExternalStorageDirectory();
         LinearLayout col = new LinearLayout(this);
-        col.addView(text("📱 Internal Storage", 25, DARK, true));
-        col.addView(text(localDir.getAbsolutePath(), 13, MUTED, false));
+        col.addView(titleRow("📱", "Internal Storage", localDir.getAbsolutePath()));
 
         if (!hasAllFilesAccess()) {
             LinearLayout warn = card();
@@ -4151,12 +4340,12 @@ public class MainActivity extends Activity {
         tools.setLayoutParams(tp);
         if (localDir.getParentFile() != null
                 && !localDir.equals(Environment.getExternalStorageDirectory())) {
-            Button up = smallButton("⬆️ Up");
+            Button up = smallButton("Up");
             up.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1f));
             up.setOnClickListener(v -> { localDir = localDir.getParentFile(); showTab("internal"); });
             tools.addView(up);
         }
-        Button hidden = smallButton(showHidden ? "🙈 Hide Hidden" : "👁️ Show hidden");
+        Button hidden = smallButton(showHidden ? "Hide Hidden" : "Show Hidden");
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         hp.leftMargin = dp(8);
         hidden.setLayoutParams(hp);
@@ -4166,7 +4355,7 @@ public class MainActivity extends Activity {
             showTab("internal");
         });
         tools.addView(hidden);
-        Button newFolder = smallButton("＋ Folder");
+        Button newFolder = smallButton("New Folder");
         LinearLayout.LayoutParams nfp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         nfp.leftMargin = dp(8);
         newFolder.setLayoutParams(nfp);
@@ -4201,7 +4390,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(roundStroke(CARD, LINE, 1, 16));
+        row.setBackground(roundStroke(CARD, LINE, 1.25f, 16));
         row.setPadding(dp(12), dp(11), dp(12), dp(11));
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -4213,13 +4402,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
         tp.leftMargin = dp(12);
         texts.setLayoutParams(tp);
-        TextView name = text(f.isDirectory() ? f.getName() : displayName(f.getName()), 15, DARK, true);
+        TextView name = text(f.isDirectory() ? f.getName() : displayName(f.getName()), 15.5f, DARK, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         texts.addView(name);
-        texts.addView(text(f.isDirectory() ? "Folders" : humanSize(f.length()), 12, MUTED, false));
+        TextView lsub = text(f.isDirectory() ? "Folder" : humanSize(f.length()), 12.5f, MUTED, false);
+        lsub.setPadding(0, dp(2), 0, 0);
+        texts.addView(lsub);
         row.addView(texts);
-        row.addView(text("⋯", 22, MUTED, true));
+        row.addView(text("⋯", 22, ACCENT, true));
         pressable(row);
         row.setOnClickListener(v -> {
             if (f.isDirectory()) { localDir = f; showTab("internal"); }
@@ -4241,9 +4432,8 @@ public class MainActivity extends Activity {
     }
 
     private void createLocalFolder() {
-        EditText name = new EditText(this);
-        name.setHint("Folder name");
-        new AlertDialog.Builder(this).setTitle("New folder").setView(name)
+        EditText name = dialogInput("Folder name");
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("New folder").setView(name)
                 .setPositiveButton("Create", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (n.isEmpty()) return;
@@ -4256,14 +4446,14 @@ public class MainActivity extends Activity {
     private void localFileActions(File f) {
         List<String> opts = new ArrayList<>();
         if (!f.isDirectory()) opts.add("▶️ Open");
-        opts.add("☁️ Upload to cloud");
-        if (!f.isDirectory()) opts.add("🔐 Encrypt and upload (AES-256)");
-        if (!f.isDirectory()) opts.add("🗜️ Compress (ZIP)");
-        if (f.getName().toLowerCase(Locale.US).endsWith(".zip")) opts.add("📂 Extract");
-        opts.add("✏️ Rename");
-        opts.add("📋 Copy path");
-        opts.add(useRecycleBin() ? "🗑️ Move to Recycle Bin" : "🗑️ Delete permanently");
-        new AlertDialog.Builder(this).setTitle(f.getName())
+        opts.add("Upload to cloud");
+        if (!f.isDirectory()) opts.add("Encrypt and upload (AES-256)");
+        if (!f.isDirectory()) opts.add("Compress (ZIP)");
+        if (f.getName().toLowerCase(Locale.US).endsWith(".zip")) opts.add("Extract");
+        opts.add("Rename");
+        opts.add("Copy path");
+        opts.add(useRecycleBin() ? "Move to Recycle Bin" : "Delete permanently");
+        new AlertDialog.Builder(this, dialogTheme()).setTitle(f.getName())
                 .setItems(opts.toArray(new String[0]), (d, w) -> {
                     String c = opts.get(w);
                     if (c.contains("Open")) openLocalFile(f);
@@ -4288,7 +4478,7 @@ public class MainActivity extends Activity {
                     else if (c.contains("Recycle") || c.contains("Delete")) {
                         if (useRecycleBin()) {
                             if (confirmDeleteOn()) {
-                                new AlertDialog.Builder(this).setTitle("Move to Recycle Bin?")
+                                new AlertDialog.Builder(this, dialogTheme()).setTitle("Move to Recycle Bin?")
                                         .setMessage(f.getName())
                                         .setPositiveButton("Send", (d2, w2) -> recycleLocal(f))
                                         .setNegativeButton("Cancel", null).show();
@@ -4299,7 +4489,7 @@ public class MainActivity extends Activity {
                                 runOnUiThread(() -> { toast("Deleted"); showTab(currentTab); });
                             }).start();
                             if (confirmDeleteOn()) {
-                                new AlertDialog.Builder(this).setTitle("Delete permanently?")
+                                new AlertDialog.Builder(this, dialogTheme()).setTitle("Delete permanently?")
                                         .setMessage(f.getName())
                                         .setPositiveButton("Delete", (d2, w2) -> del.run())
                                         .setNegativeButton("Cancel", null).show();
@@ -4310,9 +4500,9 @@ public class MainActivity extends Activity {
     }
 
     private void renameLocal(File f) {
-        EditText name = new EditText(this);
+        EditText name = dialogInput("");
         name.setText(f.getName());
-        new AlertDialog.Builder(this).setTitle("New name").setView(name)
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("New name").setView(name)
                 .setPositiveButton("Save", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (n.isEmpty()) return;
@@ -4339,7 +4529,7 @@ public class MainActivity extends Activity {
                     //noinspection ResultOfMethodCallIgnored
                     f.delete();
                 }
-                runOnUiThread(() -> { toast("Moved to Recycle Bin 🗑️"); showTab(currentTab); });
+                runOnUiThread(() -> { toast("Moved to Recycle Bin"); showTab(currentTab); });
             } catch (Exception e) {
                 runOnUiThread(() -> toast("Could not send: " + e.getMessage()));
             }
@@ -4350,7 +4540,7 @@ public class MainActivity extends Activity {
 
     private View buildTools() {
         LinearLayout col = new LinearLayout(this);
-        col.addView(text("🧰 Tools", 22, DARK, true));
+        col.addView(titleRow("🧰", "Tools", "Cleanup, files and premium tools"));
 
         col.addView(sectionHeader("📊 Storage Analyzer", null, null));
         LinearLayout analyzer = card();
@@ -4418,12 +4608,12 @@ public class MainActivity extends Activity {
         prem.addView(divider());
         prem.addView(compactMenuRow("💽", "Multiple Drives",
                 "Separate channel/group = separate drive (Personal/Work/Photos)", () -> {
-                    String[] kinds = {"📣 Channel Drive", "👥 Group Drive"};
-                    new AlertDialog.Builder(this).setTitle("New Drive")
+                    String[] kinds = {"Channel Drive", "Group Drive"};
+                    new AlertDialog.Builder(this, dialogTheme()).setTitle("New Drive")
                             .setItems(kinds, (d, w) -> {
-                                EditText name = new EditText(this);
+                                EditText name = dialogInput("");
                                 name.setHint("Drive name (e.g. Work)");
-                                new AlertDialog.Builder(this).setTitle(kinds[w]).setView(name)
+                                new AlertDialog.Builder(this, dialogTheme()).setTitle(kinds[w]).setView(name)
                                         .setPositiveButton("Next", (d2, w2) -> {
                                             String n = name.getText().toString().trim();
                                             if (validNewFolder(n)) pickLinkChat(n, w == 0 ? "channel" : "group");
@@ -4439,7 +4629,7 @@ public class MainActivity extends Activity {
                 }));
         col.addView(prem);
 
-        TextView footer = text("TeleSpace  •  Version 1.3", 12, MUTED, false);
+        TextView footer = text("TeleSpace  •  Version 1.4", 12.5f, MUTED, true);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(22), 0, 0);
         col.addView(footer);
@@ -4459,7 +4649,7 @@ public class MainActivity extends Activity {
             setPinDialog("Set App Lock PIN", pin -> {
                 prefs().edit().putString("applock_pin", pin).putBoolean("applock", true).apply();
                 appUnlocked = true;
-                toast("App Lock enabled 🔐");
+                toast("App Lock enabled");
                 if (settingsOpen) openSettings(); else showTab("tools");
             });
         }
@@ -4533,7 +4723,7 @@ public class MainActivity extends Activity {
                     box.addView(sectionHeader("☁️ " + g.get(0).name + " × " + g.size(), null, null));
                     for (DriveItem it : g) box.addView(itemRow(it));
                 }
-                if (!any) box.addView(emptyText("No duplicate files found. 🎉"));
+                if (!any) box.addView(emptyText("No duplicate files found."));
             });
         }).start();
     }
@@ -4573,7 +4763,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(this::openRecycleBin);
                 }).start();
                 if (!confirmDeleteOn()) { act.run(); return; }
-                new AlertDialog.Builder(this)
+                new AlertDialog.Builder(this, dialogTheme())
                         .setTitle("Permanently delete everything?")
                         .setPositiveButton("Delete", (d, w) -> act.run())
                         .setNegativeButton("Cancel", null).show();
@@ -4587,8 +4777,8 @@ public class MainActivity extends Activity {
     }
 
     private void recycleActions(File f) {
-        String[] opts = {"↩️ Restore to Downloads", "🗑️ Delete permanently"};
-        new AlertDialog.Builder(this).setTitle(f.getName().replaceFirst("^\\d+-", ""))
+        String[] opts = {"↩️ Restore to Downloads", "Delete permanently"};
+        new AlertDialog.Builder(this, dialogTheme()).setTitle(f.getName().replaceFirst("^\\d+-", ""))
                 .setItems(opts, (d, w) -> new Thread(() -> {
                     try {
                         if (w == 0) {
@@ -4761,8 +4951,8 @@ public class MainActivity extends Activity {
                     LinearLayout wrap = card();
                     wrap.setPadding(dp(6), dp(2), dp(6), dp(2));
                     wrap.addView(menuRow("📱", label, pkg, () -> {
-                        String[] opts = {"▶️ Open app", "⚙️ App settings", "📋 Copy package name"};
-                        new AlertDialog.Builder(this).setTitle(label)
+                        String[] opts = {"▶️ Open app", "App settings", "Copy package name"};
+                        new AlertDialog.Builder(this, dialogTheme()).setTitle(label)
                                 .setItems(opts, (d, w) -> {
                                     if (w == 0) {
                                         Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
@@ -4804,6 +4994,8 @@ public class MainActivity extends Activity {
         status.setPadding(0, dp(16), 0, 0);
         col.addView(status);
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setProgressTintList(ColorStateList.valueOf(BUTTON_BLUE));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(LINE));
         bar.setMax(100);
         bar.setVisibility(View.GONE);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(10));
@@ -4811,7 +5003,7 @@ public class MainActivity extends Activity {
         bar.setLayoutParams(bp);
         col.addView(bar);
 
-        Button start = primaryButton(backupRunning ? "Backup in progress…" : "📲 Back up full phone now");
+        Button start = primaryButton(backupRunning ? "Backup in progress…" : "Back Up Full Phone Now");
         start.setOnClickListener(v -> {
             if (backupRunning) { toast("Backup already in progress"); return; }
             if (!hasAllFilesAccess()) requestAllFilesAccess();
@@ -4819,15 +5011,15 @@ public class MainActivity extends Activity {
             runFullBackup(status, bar, start);
         });
         col.addView(start);
-        Button stop = smallButton("⏹️ Stop backup");
+        Button stop = smallButton("Stop Backup");
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
         sp.topMargin = dp(10);
         stop.setLayoutParams(sp);
         stop.setOnClickListener(v -> { backupCancel = true; toast("Stopping…"); });
         col.addView(stop);
         Button versionMode = smallButton(prefs().getBoolean("backup_replace", false)
-                ? "🕘 Changed files: old versions will be deleted"
-                : "🕘 Changed files: all versions will be kept");
+                ? "Changed files: old versions will be deleted"
+                : "Changed files: all versions will be kept");
         LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
         vp.topMargin = dp(10);
         versionMode.setLayoutParams(vp);
@@ -4837,7 +5029,7 @@ public class MainActivity extends Activity {
             openFullBackup();
         });
         col.addView(versionMode);
-        Button restore = smallButton("⬇️ View backup files / Restore");
+        Button restore = smallButton("View Backup Files / Restore");
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46));
         rp.topMargin = dp(10);
         restore.setLayoutParams(rp);
@@ -4934,7 +5126,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     status.setText(summary);
                     bar.setProgress(100);
-                    start.setText("📲 Back up again");
+                    start.setText("Back Up Again");
                     toast(backupCancel ? "Backup stopped" : "Full phone backup complete ✓");
                 });
             } catch (Exception e) {
@@ -4961,7 +5153,7 @@ public class MainActivity extends Activity {
         info.addView(opt);
         col.addView(info);
 
-        Button pick = primaryButton("📁 Sync a Folder — choose a folder");
+        Button pick = primaryButton("Sync a Folder — Choose a Folder");
         pick.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             try { startActivityForResult(intent, REQ_PICK_FOLDER_TREE); }
@@ -4969,7 +5161,7 @@ public class MainActivity extends Activity {
         });
         col.addView(pick);
 
-        Button syncNow = primaryButton("🔄 Sync now");
+        Button syncNow = primaryButton("Sync Now");
         syncNow.setOnClickListener(v -> syncFolderNow());
         col.addView(syncNow);
 
@@ -5063,19 +5255,19 @@ public class MainActivity extends Activity {
                 cell.setBackground(roundStroke(
                         selectedIds.contains(it.messageId)
                                 ? Color.parseColor(darkTheme ? "#1D3A52" : "#D8F0FE") : CARD,
-                        selectedIds.contains(it.messageId) ? BLUE : LINE, 1, 18));
+                        selectedIds.contains(it.messageId) ? ACCENT : LINE, 1.25f, 18));
                 cell.setPadding(dp(10), dp(16), dp(10), dp(14));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
                 lp.setMargins(dp(5), dp(9), dp(5), 0);
                 cell.setLayoutParams(lp);
                 cell.addView(iconChip(iconFor(it), 74));
-                TextView name = text(displayName(it.name), 13, DARK, true);
+                TextView name = text(displayName(it.name), 13.5f, DARK, true);
                 name.setGravity(Gravity.CENTER);
                 name.setSingleLine(true);
                 name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
                 name.setPadding(0, dp(8), 0, dp(2));
                 cell.addView(name);
-                TextView meta = text(it.kind + (it.size > 0 ? " • " + humanSize(it.size) : ""), 11, MUTED, false);
+                TextView meta = text(it.kind + (it.size > 0 ? " • " + humanSize(it.size) : ""), 12.5f, MUTED, true);
                 meta.setGravity(Gravity.CENTER);
                 cell.addView(meta);
                 cell.setOnClickListener(v -> {
@@ -5099,7 +5291,7 @@ public class MainActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackground(round(BLUE, 16));
+        bar.setBackground(round(BUTTON_BLUE, 16));
         bar.setPadding(dp(14), dp(8), dp(8), dp(8));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -5108,20 +5300,20 @@ public class MainActivity extends Activity {
         TextView count = text(selectedIds.size() + " selected", 15, Color.WHITE, true);
         count.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(count);
-        bar.addView(selectionButton("⬇️", v -> {
+        bar.addView(selectionButton("Download", v -> {
             for (DriveItem it : allItems)
                 if (selectedIds.contains(it.messageId) && it.fileId != 0) downloadItem(it, false);
             selectedIds.clear();
             showTab("cloud");
         }));
-        bar.addView(selectionButton("📁", v -> {
+        bar.addView(selectionButton("Move", v -> {
             List<Folder> fs = folders();
             List<String> names = new ArrayList<>();
-            names.add("📂 No folder");
-            for (Folder f : fs) if (f.chatId == 0) names.add("📁 " + f.name);
-            new AlertDialog.Builder(this).setTitle("Move to which folder?")
+            names.add("No folder");
+            for (Folder f : fs) if (f.chatId == 0) names.add("" + f.name);
+            new AlertDialog.Builder(this, dialogTheme()).setTitle("Move to which folder?")
                     .setItems(names.toArray(new String[0]), (d, w) -> {
-                        String target = names.get(w).startsWith("📁 ") ? names.get(w).substring(3) : "";
+                        String target = names.get(w).startsWith("No folder") ? "" : names.get(w);
                         for (DriveItem it : allItems) if (selectedIds.contains(it.messageId)) {
                             it.folder = target;
                             editCaption(it);
@@ -5131,7 +5323,7 @@ public class MainActivity extends Activity {
                         showTab("cloud");
                     }).show();
         }));
-        bar.addView(selectionButton("🗑️", v -> {
+        bar.addView(selectionButton("Delete", v -> {
             Runnable act = () -> {
                 List<DriveItem> targets = new ArrayList<>();
                 for (DriveItem it : allItems) if (selectedIds.contains(it.messageId)) targets.add(it);
@@ -5153,7 +5345,7 @@ public class MainActivity extends Activity {
                 showTab("cloud");
             };
             if (!confirmDeleteOn()) { act.run(); return; }
-            new AlertDialog.Builder(this)
+            new AlertDialog.Builder(this, dialogTheme())
                     .setTitle(selectedIds.size() + " files "
                             + (useRecycleBin() ? "Move to Recycle Bin?" : "Delete?"))
                     .setPositiveButton(useRecycleBin() ? "Send" : "Delete",
@@ -5167,10 +5359,14 @@ public class MainActivity extends Activity {
     private Button selectionButton(String label, View.OnClickListener click) {
         Button b = new Button(this);
         b.setText(label);
-        b.setTextSize(16);
+        b.setTextSize(13.5f);
         b.setTextColor(Color.WHITE);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setAllCaps(false);
         b.setBackgroundColor(Color.TRANSPARENT);
-        b.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(44)));
+        b.setPadding(dp(8), 0, dp(8), 0);
+        b.setLayoutParams(new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, dp(44)));
         b.setOnClickListener(click);
         return b;
     }
@@ -5357,10 +5553,10 @@ public class MainActivity extends Activity {
     }
 
     private void encryptUpload(File f) {
-        EditText pass = new EditText(this);
+        EditText pass = dialogInput("");
         pass.setHint("Secret passphrase (remember it!)");
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        new AlertDialog.Builder(this).setTitle("🔐 Encrypt and upload")
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("Encrypt and upload")
                 .setMessage("Encrypted on your phone with AES-256-GCM. If you forget the passphrase, the file can't be opened again.")
                 .setView(pass)
                 .setPositiveButton("Encrypt and upload", (d, w) -> {
@@ -5391,7 +5587,7 @@ public class MainActivity extends Activity {
                             }
                             uploadLocalFile(enc, enc.getName(),
                                     "application/octet-stream", null, false);
-                            runOnUiThread(() -> toast("🔐 Encrypting and uploading…"));
+                            runOnUiThread(() -> toast("Encrypting and uploading…"));
                         } catch (Exception e) {
                             runOnUiThread(() -> toast("Encryption failed: " + e.getMessage()));
                         }
@@ -5400,10 +5596,10 @@ public class MainActivity extends Activity {
     }
 
     private void decryptDownload(DriveItem it) {
-        EditText pass = new EditText(this);
+        EditText pass = dialogInput("");
         pass.setHint("Passphrase");
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        new AlertDialog.Builder(this).setTitle("🔓 Decrypt").setView(pass)
+        new AlertDialog.Builder(this, dialogTheme()).setTitle("Decrypt").setView(pass)
                 .setPositiveButton("Decrypt and download", (d, w) -> {
                     String p = pass.getText().toString();
                     new Thread(() -> {
@@ -5431,7 +5627,7 @@ public class MainActivity extends Activity {
                                 }
                                 os.write(cipher.doFinal());
                             }
-                            runOnUiThread(() -> toast("🔓 Decrypted: Downloads/" + outName));
+                            runOnUiThread(() -> toast("Decrypted: Downloads/" + outName));
                         } catch (Exception e) {
                             runOnUiThread(() -> toast("Decryption failed — the passphrase may be wrong"));
                         }
@@ -5454,7 +5650,7 @@ public class MainActivity extends Activity {
                         ImageView iv = new ImageView(this);
                         iv.setImageBitmap(bmp);
                         iv.setAdjustViewBounds(true);
-                        new AlertDialog.Builder(this).setTitle(it.name).setView(iv)
+                        new AlertDialog.Builder(this, dialogTheme()).setTitle(it.name).setView(iv)
                                 .setPositiveButton("Close", null).show();
                     });
                 } else if (n.endsWith(".txt") || n.endsWith(".md") || n.endsWith(".log")) {
@@ -5462,7 +5658,7 @@ public class MainActivity extends Activity {
                     try (InputStream in = new FileInputStream(f)) {
                         int read = in.read(data);
                         String text = new String(data, 0, Math.max(read, 0), "UTF-8");
-                        runOnUiThread(() -> new AlertDialog.Builder(this).setTitle(it.name)
+                        runOnUiThread(() -> new AlertDialog.Builder(this, dialogTheme()).setTitle(it.name)
                                 .setMessage(text).setPositiveButton("Close", null).show());
                     }
                 } else if (n.endsWith(".zip")) {
@@ -5472,12 +5668,12 @@ public class MainActivity extends Activity {
                         int count = 0;
                         while (entries.hasMoreElements() && count < 100) {
                             ZipEntry e = entries.nextElement();
-                            sb.append(e.isDirectory() ? "📁 " : "📄 ").append(e.getName())
+                            sb.append(e.isDirectory() ? "Folder: " : "File: ").append(e.getName())
                                     .append("  ").append(humanSize(e.getSize())).append("\n");
                             count++;
                         }
                     }
-                    runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("🗜️ " + it.name)
+                    runOnUiThread(() -> new AlertDialog.Builder(this, dialogTheme()).setTitle(it.name)
                             .setMessage(sb.toString()).setPositiveButton("Close", null).show());
                 } else if ("Videos".equals(it.kind) || "Audio".equals(it.kind)) {
                     // Streaming: hand the (partially) downloaded file to a player;
