@@ -58,11 +58,11 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3
-          name: TeleSpace v1.3
+          tag_name: v1.4
+          name: TeleSpace v1.4
           files: TeleSpace.apk
           body: |
-            TeleSpace v1.3 — Telegram cloud storage.
-            New: profile at the far right opens Settings (Theme, Dynamic Colors, Animations, File Management, Security, Sharing, Transfer, Folder Sync, Storage, Advanced), professional bottom-tab icons with smooth animations, and a polished UI across every section.
-            Login with your phone number (any country code) and the Telegram code.
+            TeleSpace v1.4 — Telegram cloud storage.
+            New: a crisp, professional UI upgrade across every screen — sharp text and a consistent set of beautiful icons, no more blurry look. The profile picture at the top right now sits in a designed frame with no settings badge behind it, and tapping it still opens Settings. Both themes are fixed properly: the white theme is white everywhere with clear black text and a black Telegram Cloud card in the middle; the black theme is black with clear light text and a white Telegram Cloud card in the middle. Folders keep their own colours in both themes.
+            Login exactly like Telegram: your phone number with any country code, then the Telegram code.
             Your files stay in your own Telegram Saved Messages.
