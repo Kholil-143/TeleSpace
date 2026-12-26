@@ -1845,11 +1845,18 @@ public class MainActivity extends Activity {
         searchBox.addView(searchBtn);
         col.addView(searchBox);
 
-        // Big oval Telegram Cloud card (Muslim Path running-time style border)
+        // Big oval Telegram Cloud card (Muslim Path running-time style border).
+        // Theme rule (Khalilur, settled 2026-12-26 after seeing the mockups):
+        // the Telegram Cloud card is the OPPOSITE of the theme — in the
+        // white theme the middle card is BLACK with white text ("হোয়াইট
+        // থিমে মাঝখানের টেলিগ্রাম ক্লাউডের জায়গাটা ব্ল্যাক থাকবে"), and in
+        // the black theme that area stays WHITE with black text ("না ব্ল্যাক
+        // থিমে ওই জায়গাটা সাদা থাকবে"). Blue border in both themes.
         LinearLayout cloud = new LinearLayout(this);
         cloud.setOrientation(LinearLayout.VERTICAL);
         cloud.setGravity(Gravity.CENTER);
-        GradientDrawable oval = roundStroke(Color.WHITE, BUTTON_BLUE, 2, 36);
+        GradientDrawable oval = roundStroke(
+                darkTheme ? Color.WHITE : Color.BLACK, BUTTON_BLUE, 2, 36);
         cloud.setBackground(oval);
         cloud.setPadding(dp(24), dp(22), dp(24), dp(20));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
@@ -1857,14 +1864,17 @@ public class MainActivity extends Activity {
         cp.topMargin = dp(18);
         cloud.setLayoutParams(cp);
         cloud.addView(logoView(64));
-        TextView cloudTitle = text("Telegram Cloud", 25, Color.BLACK, true);
+        TextView cloudTitle = text("Telegram Cloud", 25,
+                darkTheme ? Color.BLACK : Color.WHITE, true);
         cloudTitle.setGravity(Gravity.CENTER);
         cloudTitle.setPadding(0, dp(8), 0, dp(2));
         cloud.addView(cloudTitle);
-        cloudStatsView = text(cloudStatsText(), 14.5f, Color.parseColor("#1A1A1A"), true);
+        cloudStatsView = text(cloudStatsText(), 14.5f,
+                Color.parseColor(darkTheme ? "#1A1A1A" : "#E8EEF4"), true);
         cloudStatsView.setGravity(Gravity.CENTER);
         cloud.addView(cloudStatsView);
-        TextView folderSummary = text(folderSummaryText(), 13.5f, Color.parseColor("#1A1A1A"), false);
+        TextView folderSummary = text(folderSummaryText(), 13.5f,
+                Color.parseColor(darkTheme ? "#1A1A1A" : "#D9E2EC"), false);
         folderSummary.setGravity(Gravity.CENTER);
         folderSummary.setPadding(0, dp(4), 0, 0);
         cloud.addView(folderSummary);
@@ -1977,7 +1987,10 @@ public class MainActivity extends Activity {
         cell.setGravity(Gravity.CENTER);
         cell.setLayoutParams(new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         cell.addView(iconChip(icon, 54, BUTTON_BLUE, Color.WHITE));
-        TextView lb = text(label, 14, Color.BLACK, true);
+        // Label sits on the Telegram Cloud card, whose colour is the
+        // opposite of the theme — so is the label.
+        TextView lb = text(label, 14,
+                darkTheme ? Color.BLACK : Color.WHITE, true);
         lb.setGravity(Gravity.CENTER);
         lb.setPadding(0, dp(6), 0, 0);
         cell.addView(lb);
