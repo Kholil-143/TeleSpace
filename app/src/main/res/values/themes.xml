@@ -1,10 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.TeleSpace" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F2F7FC</item>
-        <item name="android:statusBarColor">#2AABEE</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:statusBarColor">#0D74B2</item>
         <item name="android:navigationBarColor">#FFFFFF</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#0D74B2</item>
+    </style>
+
+    <!-- Crisp dialog theme (v1.4): solid white surface, black text,
+         deep-blue buttons. Used for every dialog in the app. -->
+    <style name="Theme.TeleSpace.Dialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#000000</item>
+        <item name="android:textColorSecondary">#1A1A1A</item>
+        <item name="android:colorAccent">#0D74B2</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <!-- Black-theme dialog: proper black surface, clear light text.
+         In the black theme only the Telegram Cloud card stays white. -->
+    <style name="Theme.TeleSpace.DialogDark" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#D9E2EC</item>
+        <item name="android:colorAccent">#63C7F7</item>
         <item name="android:fontFamily">sans</item>
     </style>
 </resources>
