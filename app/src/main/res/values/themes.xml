@@ -19,7 +19,9 @@
         <item name="android:fontFamily">sans</item>
     </style>
     <!-- Black-theme dialog: proper black surface, clear light text.
-         In the black theme only the Telegram Cloud card stays white. -->
+         The Telegram Cloud card is the opposite of the theme: black
+         with light text in the white theme, white with black text in
+         the black theme (Khalilur, 2026-12-26). -->
     <style name="Theme.TeleSpace.DialogDark" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">#000000</item>
         <item name="android:textColorPrimary">#FFFFFF</item>
